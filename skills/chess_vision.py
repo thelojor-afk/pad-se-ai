@@ -205,9 +205,9 @@ def run():
     if info.get("error"):
         return "Chess Vision: " + info["error"]
     return (
-        "Screenshot papan catur berhasil diambil.\\n"
-        f"Resolusi: {info['width']} x {info['height']}\\n"
-        f"File: {info['path']}\\n"
+        "Screenshot papan catur berhasil diambil.\n"
+        f"Resolusi: {info['width']} x {info['height']}\n"
+        f"File: {info['path']}\n"
         "Tahap kalibrasi: area papan perlu ditentukan agar 64 petak tidak salah dibaca. "
         "Pengenalan identitas bidak belum aktif; sistem tidak akan menebak posisi bidak."
     )
