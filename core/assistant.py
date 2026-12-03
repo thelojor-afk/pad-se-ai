@@ -4,6 +4,7 @@ from core.memory import load_history, save_message
 from core.skill_manager import run_skill
 from core.command_router import understand_command
 from skills.target_memory import get_last_target
+from skills.chess_engine import analyze_position
 
 
 
@@ -94,6 +95,43 @@ def respond(message):
 
 
     text = message.lower().strip()
+
+    # Analisis catur lokal menggunakan Stockfish
+    chess_keywords = (
+        "analisis catur",
+        "analisa catur",
+        "analisis posisi catur",
+        "langkah terbaik catur",
+        "bantu saya bermain catur",
+        "bantu bermain catur",
+        "chess analysis",
+    )
+
+    if any(keyword in text for keyword in chess_keywords):
+        fen = None
+        fen_index = text.find("fen:")
+
+        if fen_index >= 0:
+            fen_text = message[fen_index + 4:].strip()
+            fen_parts = fen_text.split()
+            if len(fen_parts) != 6:
+                return "FEN harus berisi enam bagian. Contoh: FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+            fen = " ".join(fen_parts)
+
+        result = analyze_position(fen=fen, depth=12)
+        if result.get("error"):
+            return "Analisis catur gagal: " + result["error"]
+
+        variation = " → ".join(result.get("variation", [])) or "Belum tersedia"
+        return (
+            "HASIL ANALISIS CATUR\\n"
+            f"Giliran: {result['turn']}\\n"
+            f"Langkah terbaik: {result['best_move']}\\n"
+            f"Evaluasi: {result['evaluation']}\\n"
+            f"Kedalaman: {result['depth']}\\n"
+            f"Variasi: {variation}\\n"
+            "Engine: Stockfish lokal."
+        )
 
     # Rujukan ke target terakhir yang berhasil diketuk.
     reference_commands = {
