@@ -104,6 +104,8 @@ def respond(message):
         "lihat papan catur",
         "ambil gambar papan catur",
         "screenshot papan catur",
+        "analisis papan catur",
+        "kalibrasi papan catur",
     )
     if any(phrase in text for phrase in chess_vision_commands):
         return run_skill("chess_vision")
@@ -136,12 +138,12 @@ def respond(message):
 
         variation = " → ".join(result.get("variation", [])) or "Belum tersedia"
         return (
-            "HASIL ANALISIS CATUR\\n"
-            f"Giliran: {result['turn']}\\n"
-            f"Langkah terbaik: {result['best_move']}\\n"
-            f"Evaluasi: {result['evaluation']}\\n"
-            f"Kedalaman: {result['depth']}\\n"
-            f"Variasi: {variation}\\n"
+            "HASIL ANALISIS CATUR\n"
+            f"Giliran: {result['turn']}\n"
+            f"Langkah terbaik: {result['best_move']}\n"
+            f"Evaluasi: {result['evaluation']}\n"
+            f"Kedalaman: {result['depth']}\n"
+            f"Variasi: {variation}\n"
             "Engine: Stockfish lokal."
         )
 
