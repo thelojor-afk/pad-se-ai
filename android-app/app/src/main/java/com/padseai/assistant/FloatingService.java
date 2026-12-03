@@ -5,10 +5,13 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -16,13 +19,33 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
+
+import org.json.JSONObject;
+import java.io.OutputStream;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class FloatingService extends Service {
     private WindowManager windowManager;
     private View bubble;
     private View panel;
     private boolean panelVisible = false;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+
+    private TextView messages;
+    private EditText input;
+    private EditText tokenInput;
+    private Button sendButton;
+
+    private SharedPreferences prefs;
 
     private WindowManager.LayoutParams params(int width, int height, int gravity) {
         WindowManager.LayoutParams layout = new WindowManager.LayoutParams(
@@ -85,7 +108,6 @@ public class FloatingService extends Service {
                         startY = p.y;
                         moved = false;
                         return true;
-
                     case MotionEvent.ACTION_MOVE:
                         int dx = (int)(event.getRawX() - downX);
                         int dy = (int)(event.getRawY() - downY);
@@ -94,7 +116,6 @@ public class FloatingService extends Service {
                         p.y = startY + dy;
                         windowManager.updateViewLayout(button, p);
                         return true;
-
                     case MotionEvent.ACTION_UP:
                         if (!moved) togglePanel();
                         return true;
@@ -105,6 +126,93 @@ public class FloatingService extends Service {
 
         bubble = button;
         windowManager.addView(bubble, p);
+    }
+
+    private void appendMessage(String text) {
+        messages.append(text + "\n\n");
+    }
+
+    private void sendMessage() {
+        String message = input.getText().toString().trim();
+        String token = tokenInput.getText().toString().trim();
+
+        if (message.isEmpty()) return;
+
+        if (token.isEmpty()) {
+            appendMessage("Pad SE AI: Masukkan token bridge dari Termux terlebih dahulu.");
+            return;
+        }
+
+        prefs.edit().putString("bridge_token", token).apply();
+        input.setText("");
+        appendMessage("Kamu: " + message);
+        appendMessage("Pad SE AI: Sedang memproses...");
+
+        sendButton.setEnabled(false);
+
+        executor.execute(() -> {
+            HttpURLConnection connection = null;
+            String result;
+
+            try {
+                URL url = new URL("http://127.0.0.1:8766/chat");
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setRequestMethod("POST");
+                connection.setConnectTimeout(5000);
+                connection.setReadTimeout(60000);
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                connection.setRequestProperty("Authorization", "Bearer " + token);
+
+                JSONObject payload = new JSONObject();
+                payload.put("message", message);
+
+                byte[] data = payload.toString().getBytes(StandardCharsets.UTF_8);
+                connection.setFixedLengthStreamingMode(data.length);
+
+                try (OutputStream out = connection.getOutputStream()) {
+                    out.write(data);
+                }
+
+                int status = connection.getResponseCode();
+                InputStream stream = status >= 200 && status < 300
+                    ? connection.getInputStream()
+                    : connection.getErrorStream();
+
+                ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                byte[] chunk = new byte[2048];
+                int count;
+
+                try (InputStream in = stream) {
+                    while ((count = in.read(chunk)) != -1) {
+                        buffer.write(chunk, 0, count);
+                    }
+                }
+
+                JSONObject response = new JSONObject(
+                    buffer.toString(StandardCharsets.UTF_8.name())
+                );
+
+                if (status == 200) {
+                    result = response.optString("reply", "Jawaban kosong.");
+                } else {
+                    result = "Bridge menolak permintaan (HTTP " + status + "): "
+                        + response.optString("error", "Kesalahan tidak diketahui.");
+                }
+
+            } catch (Exception error) {
+                result = "Tidak dapat menghubungi bridge. Pastikan Termux menjalankan server Python. Detail: "
+                    + error.getClass().getSimpleName();
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+
+            final String answer = result;
+            handler.post(() -> {
+                appendMessage("Pad SE AI: " + answer);
+                sendButton.setEnabled(true);
+            });
+        });
     }
 
     private void togglePanel() {
@@ -125,42 +233,46 @@ public class FloatingService extends Service {
         heading.setTextSize(20);
         box.addView(heading);
 
-        TextView messages = new TextView(this);
-        messages.setText(
-            "Halo! Saya Pad SE AI.\\n" +
-            "Panel aplikasi sudah aktif. Mesin Python akan disambungkan pada tahap berikutnya."
-        );
+        tokenInput = new EditText(this);
+        tokenInput.setSingleLine(true);
+        tokenInput.setHint("Token bridge dari Termux");
+        tokenInput.setText(prefs.getString("bridge_token", ""));
+        box.addView(tokenInput);
+
+        ScrollView scroll = new ScrollView(this);
+        messages = new TextView(this);
+        messages.setText("Halo! Saya Pad SE AI. Terhubung ke mesin Python lokal.");
         messages.setTextColor(Color.BLACK);
         messages.setTextSize(15);
-        messages.setPadding(0, 20, 0, 20);
-        box.addView(messages);
+        messages.setPadding(0, 16, 0, 16);
+        scroll.addView(messages);
 
-        EditText input = new EditText(this);
+        LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1
+        );
+        box.addView(scroll, scrollParams);
+
+        input = new EditText(this);
         input.setHint("Tulis pesan...");
         box.addView(input);
 
-        Button send = new Button(this);
-        send.setText("Kirim");
-        send.setOnClickListener(v -> {
-            String message = input.getText().toString().trim();
-            if (!message.isEmpty()) {
-                messages.setText("Kamu: " + message +
-                    "\\n\\nMesin Python belum tersambung.");
-                input.setText("");
-            }
-        });
-        box.addView(send);
+        sendButton = new Button(this);
+        sendButton.setText("Kirim ke Pad SE AI");
+        sendButton.setOnClickListener(v -> sendMessage());
+        box.addView(sendButton);
 
         Button close = new Button(this);
         close.setText("Tutup panel");
         close.setOnClickListener(v -> removePanel());
         box.addView(close);
 
-        WindowManager.LayoutParams p =
-            params(WindowManager.LayoutParams.MATCH_PARENT,
-                   WindowManager.LayoutParams.WRAP_CONTENT,
-                   Gravity.CENTER);
-        p.width = (int)(getResources().getDisplayMetrics().widthPixels * 0.82);
+        WindowManager.LayoutParams p = params(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER
+        );
+        p.width = (int)(getResources().getDisplayMetrics().widthPixels * 0.88);
+        p.height = (int)(getResources().getDisplayMetrics().heightPixels * 0.82);
         p.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
 
@@ -180,6 +292,7 @@ public class FloatingService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        prefs = getSharedPreferences("pad_se_ai", MODE_PRIVATE);
         windowManager = (WindowManager)getSystemService(WINDOW_SERVICE);
         createNotification();
         createBubble();
@@ -197,6 +310,7 @@ public class FloatingService extends Service {
             windowManager.removeView(bubble);
             bubble = null;
         }
+        executor.shutdownNow();
         super.onDestroy();
     }
 
