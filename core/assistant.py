@@ -96,6 +96,18 @@ def respond(message):
 
     text = message.lower().strip()
 
+    # Ambil screenshot dan siapkan kalibrasi papan catur
+    chess_vision_commands = (
+        "deteksi papan catur",
+        "pahami papan catur",
+        "baca papan catur",
+        "lihat papan catur",
+        "ambil gambar papan catur",
+        "screenshot papan catur",
+    )
+    if any(phrase in text for phrase in chess_vision_commands):
+        return run_skill("chess_vision")
+
     # Analisis catur lokal menggunakan Stockfish
     chess_keywords = (
         "analisis catur",
