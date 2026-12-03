@@ -1,0 +1,20 @@
+# Data pribadi dan konfigurasi lokal
+memory/
+config/
+captures/
+logs/
+models/
+
+# Cadangan dan file sementara
+*.bak
+*.context-backup
+*.log
+__pycache__/
+*.pyc
+
+# Rahasia dan kredensial
+.env
+.env.*
+*.key
+*.pem
+secrets/
