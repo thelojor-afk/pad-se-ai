@@ -25,7 +25,7 @@ public class FloatingService extends Service {
     private boolean panelVisible = false;
 
     private WindowManager.LayoutParams params(int width, int height, int gravity) {
-        return new WindowManager.LayoutParams(
+        WindowManager.LayoutParams layout = new WindowManager.LayoutParams(
             width, height,
             Build.VERSION.SDK_INT >= 26
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -33,6 +33,8 @@ public class FloatingService extends Service {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         );
+        layout.gravity = gravity;
+        return layout;
     }
 
     private void createNotification() {
