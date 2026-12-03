@@ -157,7 +157,7 @@ def analyze_board(path=None, board_box=None, orientation="white"):
         return {"error": f"Gagal memproses papan: {error}"}
 
 
-def build_fen(piece_map, turn="w", castling="-", en_passant="-",
+def build_fen(piece_map, turn="w", castling=None, en_passant="-",
               halfmove=0, fullmove=1):
     """Build and validate FEN from explicit square-to-piece assignments.
 
@@ -168,7 +168,7 @@ def build_fen(piece_map, turn="w", castling="-", en_passant="-",
         return {"error": "piece_map harus berupa dictionary kotak dan bidak."}
     if turn not in ("w", "b"):
         return {"error": "Giliran harus 'w' atau 'b'."}
-    if castling not in ("-",) and any(char not in "KQkq" for char in castling):
+    if castling is not None and (not isinstance(castling, str) or (castling != "-" and (not castling or any(char not in "KQkq" for char in castling) or len(set(castling)) != len(castling)))):
         return {"error": "Hak rokade tidak valid."}
     if en_passant != "-" and en_passant not in chess.SQUARE_NAMES:
         return {"error": "Kotak en passant tidak valid."}
@@ -187,6 +187,19 @@ def build_fen(piece_map, turn="w", castling="-", en_passant="-",
         board.set_piece_at(chess.parse_square(square_name), piece)
 
     board.turn = chess.WHITE if turn == "w" else chess.BLACK
+    if castling is None:
+        rights = ""
+        if board.piece_at(chess.E1) == chess.Piece(chess.KING, chess.WHITE):
+            if board.piece_at(chess.H1) == chess.Piece(chess.ROOK, chess.WHITE):
+                rights += "K"
+            if board.piece_at(chess.A1) == chess.Piece(chess.ROOK, chess.WHITE):
+                rights += "Q"
+        if board.piece_at(chess.E8) == chess.Piece(chess.KING, chess.BLACK):
+            if board.piece_at(chess.H8) == chess.Piece(chess.ROOK, chess.BLACK):
+                rights += "k"
+            if board.piece_at(chess.A8) == chess.Piece(chess.ROOK, chess.BLACK):
+                rights += "q"
+        castling = rights or "-"
     board.set_castling_fen(castling)
     board.ep_square = None if en_passant == "-" else chess.parse_square(en_passant)
     board.halfmove_clock = halfmove
@@ -197,8 +210,74 @@ def build_fen(piece_map, turn="w", castling="-", en_passant="-",
     return {"ok": True, "fen": fen}
 
 
-def run():
-    result = capture_screen()
+def create_contact_sheet(path, board_box, orientation="white", tile_size=128):
+    """Create a labeled 8x8 contact sheet for manual piece verification."""
+    if not isinstance(tile_size, int) or tile_size < 48 or tile_size > 512:
+        return {"error": "Ukuran tile harus antara 48 dan 512 piksel."}
+    result = analyze_board(path, board_box, orientation)
+    if not result.get("ok"):
+        return result
+
+    try:
+        from PIL import ImageDraw
+        with Image.open(path) as source:
+            image = source.convert("RGB")
+        x, y, width, height = board_box
+        board_crop = image.crop((x, y, x + width, y + height))
+        cell = tile_size
+        sheet = Image.new("RGB", (cell * 8, cell * 8), "white")
+        draw = ImageDraw.Draw(sheet)
+
+        for square in result["squares"]:
+            left, top, square_width, square_height = square["box"]
+            tile = board_crop.crop((
+                left - x, top - y,
+                left - x + square_width,
+                top - y + square_height
+            )).resize((cell, cell))
+            col, row = square["column"], square["row"]
+            sheet.paste(tile, (col * cell, row * cell))
+            draw.rectangle(
+                (col * cell, row * cell, (col + 1) * cell - 1, (row + 1) * cell - 1),
+                outline=(30, 180, 110), width=2
+            )
+            draw.rectangle(
+                (col * cell + 3, row * cell + 3, col * cell + 28, row * cell + 22),
+                fill=(0, 0, 0)
+            )
+            draw.text((col * cell + 7, row * cell + 6), square["square"], fill="white")
+
+        output = CAPTURE_DIR / "chess_contact_sheet.png"
+        sheet.save(output)
+        return {
+            "ok": True,
+            "path": str(output),
+            "square_count": 64,
+            "note": "Lembar kontak membantu pemeriksaan visual; identitas bidak belum diklasifikasikan otomatis."
+        }
+    except Exception as error:
+        return {"error": f"Gagal membuat contact sheet: {error}"}
+
+
+def analyze_image_file(path, board_box=None, orientation="white"):
+    """Offline entry point: analyze a supplied screenshot without using ADB."""
+    info = inspect_image(path)
+    if info.get("error"):
+        return info
+    if board_box is None:
+        return {
+            "ok": True,
+            "image": info,
+            "next_step": "Gunakan analyze_board(path, [x, y, lebar, tinggi]) untuk membagi area papan."
+        }
+    return analyze_board(path, board_box, orientation)
+
+
+def run(image_path=None):
+    if image_path:
+        result = {"path": str(image_path)}
+    else:
+        result = capture_screen()
     if result.get("error"):
         return "Chess Vision: " + result["error"]
     info = inspect_image(result["path"])
