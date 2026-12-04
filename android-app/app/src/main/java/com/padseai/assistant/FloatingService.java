@@ -233,6 +233,15 @@ public class FloatingService extends Service {
         heading.setTextSize(20);
         box.addView(heading);
 
+        Button captureChess = new Button(this);
+        captureChess.setText("Ambil layar untuk Chess Vision");
+        captureChess.setOnClickListener(v -> {
+            Intent capture = new Intent(this, CapturePermissionActivity.class);
+            capture.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(capture);
+        });
+        box.addView(captureChess);
+
         tokenInput = new EditText(this);
         tokenInput.setSingleLine(true);
         tokenInput.setHint("Token bridge dari Termux");
