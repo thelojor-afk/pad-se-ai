@@ -2,7 +2,6 @@ package com.padseai.assistant;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -14,7 +13,6 @@ import android.widget.Toast;
 
 public class MainActivity extends Activity {
     private static final int REQUEST_OVERLAY = 100;
-    private static final int REQUEST_SCREEN_CAPTURE = 101;
 
     private void startAssistant() {
         if (!Settings.canDrawOverlays(this)) {
@@ -30,30 +28,14 @@ public class MainActivity extends Activity {
     }
 
     private void requestChessScreenshot() {
-        MediaProjectionManager manager =
-            (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
-        startActivityForResult(
-            manager.createScreenCaptureIntent(),
-            REQUEST_SCREEN_CAPTURE
-        );
+        Intent capture = new Intent(this, CapturePermissionActivity.class);
+        startActivity(capture);
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQUEST_SCREEN_CAPTURE) {
-            if (resultCode != RESULT_OK || data == null) {
-                Toast.makeText(this, "Izin tangkap layar dibatalkan.", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            Intent service = new Intent(this, ScreenCaptureService.class);
-            service.putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode);
-            service.putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data);
-            startForegroundService(service);
-            Toast.makeText(this,
-                "Mengambil layar. Pastikan bridge Termux aktif.",
-                Toast.LENGTH_LONG).show();
-        } else if (requestCode == REQUEST_OVERLAY && Settings.canDrawOverlays(this)) {
+        if (requestCode == REQUEST_OVERLAY && Settings.canDrawOverlays(this)) {
             startAssistant();
         }
     }
