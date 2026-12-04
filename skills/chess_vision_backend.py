@@ -76,8 +76,12 @@ def _preprocess_crop(image, file_index, rank_index):
     target = 200.0 if is_light else 100.0
     gray = np.clip(gray + (target - float(corners.mean())), 0, 255).astype("uint8")
     gray = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(4, 4)).apply(gray)
-    resized = cv2.resize(gray, (64, 64), interpolation=cv2.INTER_LANCZOS4)
-    arr = resized.astype("float32") / 255.0
+    # The upstream training pipeline uses Pillow LANCZOS after CLAHE.
+    # Keep this exact resize path; OpenCV Lanczos4 is not pixel-identical.
+    resized = Image.fromarray(gray, mode="L").resize(
+        (64, 64), resample=Image.Resampling.LANCZOS
+    )
+    arr = np.asarray(resized, dtype="float32") / 255.0
     arr = (arr - 0.5) / 0.5
     return arr[np.newaxis, np.newaxis, :, :]
 

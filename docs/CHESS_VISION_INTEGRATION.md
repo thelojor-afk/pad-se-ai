@@ -41,14 +41,26 @@ dependency.
 
 ## Model and dependency policy
 
-- The upstream README advertises 0.08 MB ONNX square classifiers, but the
-  backend documentation lists model files as runtime assets. Verify the
-  actual downloadable assets and checksums before shipping them.
-- Do not install TensorFlow, Ultralytics, FastAPI, React, or the entire upstream
-  app into Pad SE AI merely to get digital screenshot recognition.
-- Test ONNX Runtime availability on Termux/Python 3.14 before installing or
-  downloading models. If no compatible wheel exists, evaluate the upstream
-  native Android ONNX Runtime route during the APK phase.
+- Bundled digital model: `models/chess_vision/square_classifier.onnx`
+  with its 13-class map in `models/chess_vision/label_map.json`. The model
+  was copied from
+  `shivanshbtr/Let-It-Chessify/runs/synthetic/square_classifier.onnx`
+  (upstream Git blob SHA: `a215f9f828728b6abd5990efe422f7e5ccde2b47`).
+  The upstream MIT notice is preserved at
+  `licenses/Let-It-Chessify-LICENSE`.
+- The classifier expects one-channel 64x64 crops and 13 output classes.
+  Preprocessing now follows the upstream sequence: grayscale, square-color
+  background normalization, CLAHE, Pillow LANCZOS resize, and [-1, 1]
+  normalization. Do not change this sequence without revalidation.
+- Termux's package repository has a native `python-onnxruntime` package;
+  `python-numpy` is available in the same package ecosystem. OpenCV's
+  Python bindings are packaged separately through the X11 repository and
+  may add substantial dependencies. Check package availability and sizes
+  on-device before installing anything.
+- Do not install TensorFlow, Ultralytics, FastAPI, React, or the entire
+  upstream app into Pad SE AI merely to get digital screenshot recognition.
+- The model is bundled, but runtime compatibility and real screenshot
+  accuracy have not yet been tested on the tablet.
 - No cloud inference, paid API, automatic online-game moves, or background
   deployment is introduced by this integration.
 
