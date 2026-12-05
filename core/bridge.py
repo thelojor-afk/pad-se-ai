@@ -1,5 +1,6 @@
 import json
 import hmac
+import threading
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -10,6 +11,7 @@ HOST = "127.0.0.1"
 PORT = 8766
 TOKEN_FILE = Path(__file__).resolve().parent.parent / "config" / "bridge_token.txt"
 MAX_BODY = 16 * 1024
+_CONVERSATION_LOCK = threading.Lock()
 
 
 def load_token():
@@ -57,10 +59,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"error": "Pesan kosong."})
 
             message = message.strip()
-            save_message("user", message)
-            answer = respond(message)
-            answer = str(answer or "Belum ada jawaban.")
-            save_message("assistant", answer)
+
+            # Satu giliran percakapan diselesaikan utuh agar dua request
+            # bersamaan tidak menyisipkan pesan ke konteks satu sama lain.
+            with _CONVERSATION_LOCK:
+                save_message("user", message)
+                answer = respond(message)
+                answer = str(answer or "Belum ada jawaban.")
+                save_message("assistant", answer)
 
             return self.send_json(200, {"reply": answer})
 
