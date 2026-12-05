@@ -3,15 +3,18 @@ package com.padseai.assistant;
 import android.app.Activity;
 import android.os.Bundle;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.Manifest;
 import android.net.Uri;
 import android.provider.Settings;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
+    private static final int REQUEST_MICROPHONE = 4101;
+
     private void startAssistant() {
         if (!Settings.canDrawOverlays(this)) {
             Intent permission = new Intent(
@@ -44,7 +47,8 @@ public class MainActivity extends Activity {
         TextView description = new TextView(this);
         description.setText(
             "Asisten AI Android\n\n" +
-            "Aktifkan balon mengambang untuk membuka panel chat."
+            "Aktifkan balon mengambang untuk membuka panel chat. " +
+            "Fitur suara hanya bekerja saat kamu menekan tombol Bicara."
         );
         description.setTextSize(16);
         description.setGravity(Gravity.CENTER);
@@ -55,8 +59,26 @@ public class MainActivity extends Activity {
         start.setOnClickListener(v -> startAssistant());
         layout.addView(start);
 
+        Button microphone = new Button(this);
+        microphone.setText("IZINKAN FITUR SUARA");
+        microphone.setOnClickListener(v -> {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(
+                    new String[]{Manifest.permission.RECORD_AUDIO},
+                    REQUEST_MICROPHONE
+                );
+            } else {
+                microphone.setText("MIKROFON SUDAH DIIZINKAN");
+            }
+        });
+        layout.addView(microphone);
+
         TextView note = new TextView(this);
-        note.setText("\nBalon hanya aktif setelah kamu mengizinkannya.");
+        note.setText(
+            "\nMikrofon tidak selalu aktif. Rekaman suara dimulai hanya " +
+            "setelah tombol Bicara ditekan di panel AI."
+        );
         note.setGravity(Gravity.CENTER);
         layout.addView(note);
 
@@ -64,7 +86,13 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
+    public void onRequestPermissionsResult(
+            int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_MICROPHONE
+                && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            // Permission is ready; voice is still user-initiated from the chat panel.
+        }
     }
 }
