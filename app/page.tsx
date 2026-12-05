@@ -4,7 +4,7 @@ import { ChangeEvent, FormEvent, KeyboardEvent, useEffect, useRef, useState } fr
 
 type Message = { role: "user" | "assistant"; content: string };
 type AssistantMode = "general" | "study" | "writing" | "coding" | "work";
-type TextAttachment = { name: string; text: string };
+type Attachment = { kind: "text"; name: string; text: string } | { kind: "image"; name: string; dataUrl: string };
 type RecognitionInstance = {
   lang: string; interimResults: boolean; maxAlternatives: number;
   onstart: (() => void) | null; onresult: ((event: any) => void) | null;
@@ -29,9 +29,12 @@ export default function Home() {
   const [memory, setMemory] = useState("");
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [mode, setMode] = useState<AssistantMode>("general");
-  const [attachment, setAttachment] = useState<TextAttachment | null>(null);
+  const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [ready, setReady] = useState(false);
   const [hardwareOpen, setHardwareOpen] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const cameraStreamRef = useRef<MediaStream | null>(null);
   const [hardware, setHardware] = useState<{ camera: boolean; microphone: boolean; speech: boolean; vibration: boolean; fullscreen: boolean; clipboard: boolean; files: boolean; touch: number; screen: string; online: boolean } | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -68,6 +71,7 @@ export default function Home() {
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
   useEffect(() => { voiceOnRef.current = voiceOn; }, [voiceOn]);
   useEffect(() => () => {
+    cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
     liveRef.current = false;
     if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
     recognitionRef.current?.abort();
@@ -147,19 +151,50 @@ export default function Home() {
     startListening();
   }
 
+  async function prepareImage(file: File) {
+    if (!file.type.startsWith("image/")) throw new Error("File bukan gambar.");
+    if (file.size > 15 * 1024 * 1024) throw new Error("Ukuran gambar maksimal 15 MB.");
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas"); canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d"); if (!context) throw new Error("Browser tidak dapat memproses gambar.");
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+    if (dataUrl.length > 5_500_000) throw new Error("Gambar terlalu besar setelah diproses. Pilih foto lain.");
+    setAttachment({ kind: "image", name: file.name || "Foto kamera", dataUrl }); setNotice("Foto siap dianalisis. Tulis pertanyaan lalu tekan Kirim.");
+  }
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    const allowed = /\.(txt|md|csv|json|html|css|js|ts|tsx|py|log)$/i.test(file.name);
-    if (!allowed) { setNotice("Format belum didukung. Gunakan file teks seperti TXT, MD, CSV, JSON, HTML, CSS, JS, TS, TSX, PY, atau LOG."); return; }
-    if (file.size > 120 * 1024) { setNotice("Ukuran file maksimal 120 KB."); return; }
-    try {
-      const content = await file.text();
-      if (!content.trim()) { setNotice("File kosong atau tidak berisi teks."); return; }
-      setAttachment({ name: file.name, text: content.slice(0, 12000) });
-      setNotice(content.length > 12000 ? "File siap; isi dibatasi 12.000 karakter." : "File siap dianalisis.");
+    const file = event.target.files?.[0]; event.target.value = ""; if (!file) return;
+    if (file.type.startsWith("image/")) { try { await prepareImage(file); } catch (error) { setNotice(error instanceof Error ? error.message : "Gambar tidak dapat dibaca."); } return; }
+    const allowed = /\\.(txt|md|csv|json|html|css|js|ts|tsx|py|log)$/i.test(file.name);
+    if (!allowed) { setNotice("Pilih gambar atau file teks TXT, MD, CSV, JSON, HTML, CSS, JS, TS, TSX, PY, atau LOG."); return; }
+    if (file.size > 120 * 1024) { setNotice("Ukuran file teks maksimal 120 KB."); return; }
+    try { const content = await file.text(); if (!content.trim()) { setNotice("File kosong."); return; }
+      setAttachment({ kind: "text", name: file.name, text: content.slice(0, 12000) }); setNotice(content.length > 12000 ? "File siap; isi dibatasi 12.000 karakter." : "File siap dianalisis.");
     } catch { setNotice("File tidak dapat dibaca sebagai teks."); }
+  }
+  async function openCamera() {
+    if (!navigator.mediaDevices?.getUserMedia) { setNotice("Kamera tidak tersedia. Pastikan halaman memakai HTTPS dan browser mendukung kamera."); return; }
+    try { const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1600 }, height: { ideal: 1200 } }, audio: false });
+      cameraStreamRef.current = stream; setCameraOpen(true); setNotice("");
+      requestAnimationFrame(() => { if (videoRef.current) { videoRef.current.srcObject = stream; void videoRef.current.play().catch(() => setNotice("Tekan pratinjau untuk memulai video.")); } });
+    } catch (error) { const err = error as { name?: string }; setNotice(err.name === "NotAllowedError" ? "Izin kamera ditolak. Izinkan kamera melalui pengaturan situs browser." : "Kamera tidak dapat dibuka. Pastikan tidak sedang digunakan aplikasi lain."); }
+  }
+  function closeCamera() { cameraStreamRef.current?.getTracks().forEach((track) => track.stop()); cameraStreamRef.current = null; setCameraOpen(false); }
+  function capturePhoto() {
+    const video = videoRef.current; if (!video || !video.videoWidth) { setNotice("Kamera belum siap mengambil foto."); return; }
+    const canvas = document.createElement("canvas"); const scale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
+    canvas.width = Math.round(video.videoWidth * scale); canvas.height = Math.round(video.videoHeight * scale);
+    const context = canvas.getContext("2d"); if (!context) { setNotice("Tidak dapat memproses hasil kamera."); return; }
+    context.drawImage(video, 0, 0, canvas.width, canvas.height); const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+    if (dataUrl.length > 5_500_000) { setNotice("Foto terlalu besar. Coba ambil ulang."); return; }
+    setAttachment({ kind: "image", name: "Foto dari kamera", dataUrl }); setNotice("Foto berhasil diambil. Tulis pertanyaan lalu tekan Kirim."); closeCamera();
+  }
+  async function shareMessage(content: string) {
+    try { if (navigator.share) await navigator.share({ title: "Pad SE AI", text: content });
+      else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(content); setNotice("Berbagi tidak didukung; jawaban disalin."); }
+      else setNotice("Fitur berbagi tidak didukung browser ini.");
+    } catch (error) { if ((error as { name?: string }).name !== "AbortError") setNotice("Konten tidak dapat dibagikan."); }
   }
 
   async function send(text = input, fromVoice = false) {
@@ -315,7 +350,7 @@ export default function Home() {
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginTop:7}}><small style={{color:"#8294a6"}}>{memory.length}/2000 karakter · tersimpan otomatis</small><button type="button" className="tool" onClick={() => setMemory("")}>Kosongkan memori</button></div>
       </section>}
       <section className="chat-area">
-        {messages.length === 0 ? <div className="welcome"><div className="orb"><span>✦</span></div><p className="eyebrow">YOUR PERSONAL AI</p><h1>Halo, ada yang bisa<br/><em>saya bantu?</em></h1><p className="sub">Teman berpikir, belajar, dan menyelesaikan pekerjaan. Riwayat tersimpan di perangkat ini.</p><div className="suggestions">{["Bantu saya belajar hal baru","Buatkan rencana kegiatan hari ini","Jelaskan sesuatu dengan sederhana"].map((s) => <button key={s} onClick={() => void send(s)}>{s}<span>↗</span></button>)}</div></div> : <div className="messages">{messages.map((m, i) => <article className={"message " + m.role} key={i}><div className="avatar">{m.role === "assistant" ? "P" : "K"}</div><div className="bubble"><div className="who">{m.role === "assistant" ? "PAD SE AI" : "KAMU"}</div><p>{m.content}</p>{m.role === "assistant" && <button className="copy" onClick={() => void navigator.clipboard?.writeText(m.content)}>Salin jawaban</button>}</div></article>)}{busy && <div className="thinking"><span/><span/><span/> Pad sedang berpikir…</div>}<div ref={bottom}/></div>}
+        {messages.length === 0 ? <div className="welcome"><div className="orb"><span>✦</span></div><p className="eyebrow">YOUR PERSONAL AI</p><h1>Halo, ada yang bisa<br/><em>saya bantu?</em></h1><p className="sub">Teman berpikir, belajar, dan menyelesaikan pekerjaan. Riwayat tersimpan di perangkat ini.</p><div className="suggestions">{["Bantu saya belajar hal baru","Buatkan rencana kegiatan hari ini","Jelaskan sesuatu dengan sederhana"].map((s) => <button key={s} onClick={() => void send(s)}>{s}<span>↗</span></button>)}</div></div> : <div className="messages">{messages.map((m, i) => <article className={"message " + m.role} key={i}><div className="avatar">{m.role === "assistant" ? "P" : "K"}</div><div className="bubble"><div className="who">{m.role === "assistant" ? "PAD SE AI" : "KAMU"}</div><p>{m.content}</p>{m.role === "assistant" && <div className="message-actions"><button className="copy" onClick={() => void navigator.clipboard?.writeText(m.content).then(() => setNotice("Jawaban disalin."), () => setNotice("Clipboard tidak diizinkan."))}>Salin jawaban</button><button className="copy" onClick={() => void shareMessage(m.content)}>Bagikan</button></div>}</div></article>)}{busy && <div className="thinking"><span/><span/><span/> Pad sedang berpikir…</div>}<div ref={bottom}/></div>}
       </section>
       <footer className="composer-wrap">
         <div className="notice" role="status">{notice}</div>
@@ -323,10 +358,10 @@ export default function Home() {
           <div className="live-indicator"><span className={"live-dot " + (listening ? "pulse" : "")} /><div><strong>{liveMode ? liveStatus : "Percakapan suara langsung"}</strong><small>{liveMode ? "Ucapkan kalimatmu. Pad akan menjawab otomatis." : "Bicara dan dengarkan jawaban tanpa menekan tombol kirim."}</small></div></div>
           <button type="button" className={"live-button " + (liveMode ? "stop" : "")} onClick={liveMode ? stopLive : startLive}>{liveMode ? "Akhiri" : "Mulai Live"}</button>
         </section>
-        <form className="composer" onSubmit={submit}>
-          {attachment && <div className="attachment-chip"><span>▤ {attachment.name}</span><button type="button" onClick={() => setAttachment(null)} aria-label="Lepas file">×</button></div>}
+        {cameraOpen && <section className="camera-panel"><div className="camera-heading"><strong>Kamera belakang</strong><button type="button" className="tool" onClick={closeCamera}>Tutup kamera</button></div><video ref={videoRef} autoPlay muted playsInline className="camera-preview" /><div className="camera-actions"><button type="button" className="live-button" onClick={capturePhoto}>Ambil foto</button></div><p className="hardware-note">Menutup panel akan menghentikan kamera.</p></section>}\n        <form className="composer" onSubmit={submit}>
+          {attachment && <div className="attachment-chip">{attachment.kind === "image" ? <><img src={attachment.dataUrl} alt="Pratinjau foto" /><span>{attachment.name} · foto siap dianalisis</span></> : <span>▤ {attachment.name}</span>}<button type="button" onClick={() => setAttachment(null)} aria-label="Lepas file">×</button></div>}
           <textarea ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={keyDown} placeholder="Atau tulis pesan di sini…" rows={1} maxLength={6000} disabled={busy}/>
-          <div className="composer-tools"><div className="tools-left"><label className="tool attach-tool">＋ File<input type="file" accept=".txt,.md,.csv,.json,.html,.css,.js,.ts,.tsx,.py,.log" onChange={handleFileChange} /></label><button type="button" className={"tool " + (voiceOn ? "active" : "")} onClick={toggleVoiceOutput} title="Suara jawaban">{speaking ? "♫ Berbicara" : voiceOn ? "♫ Suara aktif" : "Suara mati"}</button>{speaking && <button type="button" className="tool active" onClick={stopSpeech}>Hentikan suara</button>}{listening && <span className="tool active">◉ Mendengarkan</span>}</div><button type="submit" className="send" disabled={!input.trim() || busy} aria-label="Kirim pesan">↑</button></div>
+          <div className="composer-tools"><div className="tools-left"><button type="button" className="tool" onClick={openCamera}>▣ Kamera</button><label className="tool attach-tool">＋ File / Foto<input type="file" accept="image/*,.txt,.md,.csv,.json,.html,.css,.js,.ts,.tsx,.py,.log" onChange={handleFileChange} /></label><button type="button" className={"tool " + (voiceOn ? "active" : "")} onClick={toggleVoiceOutput} title="Suara jawaban">{speaking ? "♫ Berbicara" : voiceOn ? "♫ Suara aktif" : "Suara mati"}</button>{speaking && <button type="button" className="tool active" onClick={stopSpeech}>Hentikan suara</button>}{listening && <span className="tool active">◉ Mendengarkan</span>}</div><button type="submit" className="send" disabled={!input.trim() || busy} aria-label="Kirim pesan">↑</button></div>
         </form>
         <p className="disclaimer">Riwayat dan memori tersimpan lokal di browser. Mode Live memakai mikrofon selama sesi aktif. Tekan Akhiri untuk menghentikannya.</p>
       </footer>
