@@ -109,18 +109,25 @@ public class FloatingService extends Service {
             speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
             speechRecognizer.setRecognitionListener(new RecognitionListener() {
                 @Override public void onReadyForSpeech(Bundle params) {
-                    handler.post(() -> appendMessage("Pad SE AI: Silakan bicara..."));
+                    handler.post(() -> {
+                        setBubbleListening(true);
+                        appendMessage("Pad SE AI: Saya mendengarkan. Silakan ucapkan perintah...");
+                    });
                 }
                 @Override public void onBeginningOfSpeech() {}
                 @Override public void onRmsChanged(float rmsdB) {}
                 @Override public void onBufferReceived(byte[] buffer) {}
                 @Override public void onEndOfSpeech() {
-                    handler.post(() -> appendMessage("Pad SE AI: Memproses suara..."));
+                    handler.post(() -> {
+                        setBubbleListening(false);
+                        appendMessage("Pad SE AI: Memproses suara...");
+                    });
                 }
                 @Override public void onError(int error) {
-                    handler.post(() -> appendMessage(
-                        "Pad SE AI: Suara belum terbaca (kode " + error + "). Coba lagi."
-                    ));
+                    handler.post(() -> {
+                        setBubbleListening(false);
+                        appendMessage("Pad SE AI: Suara belum terbaca (kode " + error + "). Ketuk mikrofon untuk mencoba lagi.");
+                    });
                 }
                 @Override public void onResults(Bundle results) {
                     ArrayList<String> matches = results == null ? null
@@ -151,6 +158,19 @@ public class FloatingService extends Service {
         }
     }
 
+    private void setBubbleListening(boolean listening) {
+        if (bubble instanceof TextView) {
+            TextView icon = (TextView) bubble;
+            icon.setText(listening ? "●" : "✦");
+            icon.setTextColor(Color.WHITE);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setShape(GradientDrawable.OVAL);
+            bg.setColor(listening ? Color.rgb(190, 55, 55) : Color.rgb(20, 120, 88));
+            bg.setStroke(2, Color.WHITE);
+            icon.setBackground(bg);
+        }
+    }
+
     private void startListening() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -162,6 +182,7 @@ public class FloatingService extends Service {
             return;
         }
 
+        appendMessage("Pad SE AI: Menyiapkan mikrofon...");
         Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         intent.putExtra(
             RecognizerIntent.EXTRA_LANGUAGE_MODEL,
@@ -272,7 +293,7 @@ public class FloatingService extends Service {
         appendMessage("Kamu: " + message);
         appendMessage("Pad SE AI: Sedang memproses...");
 
-        sendButton.setEnabled(false);
+        if (sendButton != null) sendButton.setEnabled(false);
 
         executor.execute(() -> {
             HttpURLConnection connection = null;
@@ -511,6 +532,7 @@ public class FloatingService extends Service {
         sendButton = null;
         voiceButton = null;
         if (speechRecognizer != null) speechRecognizer.cancel();
+        setBubbleListening(false);
         if (textToSpeech != null) textToSpeech.stop();
     }
 
