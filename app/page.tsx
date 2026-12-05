@@ -3,6 +3,7 @@
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 
 type Message = { role: "user" | "assistant"; content: string };
+type AssistantMode = "general" | "study" | "writing" | "coding" | "work";
 type RecognitionInstance = {
   lang: string; interimResults: boolean; maxAlternatives: number;
   onstart: (() => void) | null; onresult: ((event: any) => void) | null;
@@ -26,6 +27,7 @@ export default function Home() {
   const [liveStatus, setLiveStatus] = useState("Siap memulai percakapan");
   const [memory, setMemory] = useState("");
   const [memoryOpen, setMemoryOpen] = useState(false);
+  const [mode, setMode] = useState<AssistantMode>("general");
   const [ready, setReady] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -155,7 +157,7 @@ export default function Home() {
     try {
       const response = await fetch("/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: next.slice(-12), memory: memory.trim().slice(0, 2000) }),
+        body: JSON.stringify({ messages: next.slice(-12), memory: memory.trim().slice(0, 2000), mode }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Permintaan gagal. Coba lagi.");
@@ -205,6 +207,16 @@ export default function Home() {
       return next;
     });
   }
+  function exportHistory() {
+    if (!messagesRef.current.length) { setNotice("Belum ada percakapan untuk diekspor."); return; }
+    const transcript = messagesRef.current.map((m) => `${m.role === "user" ? "Kamu" : "Pad SE AI"}:\\n${m.content}`).join("\\n\\n");
+    const blob = new Blob([transcript], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a"); link.href = url;
+    link.download = `pad-se-ai-percakapan-${new Date().toISOString().slice(0,10)}.txt`;
+    link.click(); URL.revokeObjectURL(url);
+  }
+
   function clearHistory() {
     if (!window.confirm("Hapus seluruh riwayat percakapan yang tersimpan di perangkat ini?")) return;
     messagesRef.current = []; setMessages([]);
