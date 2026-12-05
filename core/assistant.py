@@ -356,7 +356,7 @@ def respond(message):
         messages.append({"role": "user", "content": message})
         return chat_completion(messages)
 
-    offline_reply = reply_offline(message)
+    offline_reply = reply_offline(message, history=load_history())
     if offline_reply is not None:
         return offline_reply
 
