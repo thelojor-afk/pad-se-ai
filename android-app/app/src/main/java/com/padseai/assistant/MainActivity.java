@@ -47,8 +47,8 @@ public class MainActivity extends Activity {
         TextView description = new TextView(this);
         description.setText(
             "Asisten AI Android\n\n" +
-            "Aktifkan balon mengambang untuk membuka panel chat. " +
-            "Fitur suara hanya bekerja saat kamu menekan tombol Bicara."
+            "Aktifkan balon mengambang. Ketuk ikon sekali untuk langsung bicara " +
+            "dan mengirim perintah ke Pad SE AI. Mikrofon hanya aktif setelah ketukan."
         );
         description.setTextSize(16);
         description.setGravity(Gravity.CENTER);
@@ -76,8 +76,8 @@ public class MainActivity extends Activity {
 
         TextView note = new TextView(this);
         note.setText(
-            "\nMikrofon tidak selalu aktif. Rekaman suara dimulai hanya " +
-            "setelah tombol Bicara ditekan di panel AI."
+            "\nMikrofon tidak selalu aktif. Ketukan pada ikon floating memulai " +
+            "satu sesi perintah suara; hasilnya dikirim ke AI jika bridge sudah terhubung."
         );
         note.setGravity(Gravity.CENTER);
         layout.addView(note);
