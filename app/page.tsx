@@ -111,6 +111,7 @@ export default function Home() {
           speakingRef.current = false; setSpeaking(false);
           if (liveRef.current) window.setTimeout(() => startListening(), 250);
         };
+        speakingRef.current = true;
         window.speechSynthesis.speak(utterance);
       } else if (liveRef.current) setLiveStatus("Mendengarkan kamu…");
     } catch (error) {
