@@ -149,25 +149,18 @@ export default function Home() {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    const allowed = /\.(txt|md|csv|json|html|css|js|ts|tsx|py|log)$/i.test(file.name);
-    if (!allowed) {
-      setNotice("Format belum didukung. Gunakan TXT, MD, CSV, JSON, HTML, CSS, JS, TS, TSX, PY, atau LOG.");
-      return;
-    }
-    if (file.size > 120 * 1024) {
-      setNotice("Ukuran file maksimal 120 KB untuk tahap ini.");
-      return;
-    }
+    const allowed = /\\.(txt|md|csv|json|html|css|js|ts|tsx|py|log)$/i.test(file.name);
+    if (!allowed) { setNotice("Format belum didukung. Gunakan file teks seperti TXT, MD, CSV, JSON, HTML, CSS, JS, TS, TSX, PY, atau LOG."); return; }
+    if (file.size > 120 * 1024) { setNotice("Ukuran file maksimal 120 KB."); return; }
     try {
       const content = await file.text();
       if (!content.trim()) { setNotice("File kosong atau tidak berisi teks."); return; }
       setAttachment({ name: file.name, text: content.slice(0, 12000) });
-      setNotice(content.length > 12000 ? "File dilampirkan; isi dibatasi 12.000 karakter." : "File siap dianalisis.");
-    } catch {
-      setNotice("File tidak dapat dibaca sebagai teks.");
-    }
+      setNotice(content.length > 12000 ? "File siap; isi dibatasi 12.000 karakter." : "File siap dianalisis.");
+    } catch { setNotice("File tidak dapat dibaca sebagai teks."); }
   }
 
+  async function send(text = input, fromVoice = false) {
     const prompt = text.trim();
     if (!prompt || busyRef.current) return;
     if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
@@ -187,7 +180,8 @@ export default function Home() {
       if (!response.ok) throw new Error(data.error || "Permintaan gagal. Coba lagi.");
       const answer = String(data.reply || "").trim();
       if (!answer) throw new Error("AI mengirim jawaban kosong. Coba lagi.");
-      setAttachment(null);\n      const completed: Message[] = [...next, { role: "assistant", content: answer }];
+      setAttachment(null);
+      const completed: Message[] = [...next, { role: "assistant", content: answer }];
       messagesRef.current = completed; setMessages(completed);
       if (voiceOnRef.current && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
@@ -257,10 +251,6 @@ export default function Home() {
           </select>
           <button type="button" className="tool" onClick={() => setMemoryOpen(v => !v)} aria-expanded={memoryOpen}>✧ Memori</button>
           <button type="button" className="tool" onClick={exportHistory}>Ekspor</button>
-          <button type="button" className="tool" onClick={clearHistory}>Hapus riwayat</button>
-          <div className="status"><i /> ONLINE AI</div>
-        </div>
-          <button type="button" className="tool" onClick={() => setMemoryOpen(v => !v)} aria-expanded={memoryOpen}>✧ Memori</button>
           <button type="button" className="tool" onClick={clearHistory}>Hapus riwayat</button>
           <div className="status"><i /> ONLINE AI</div>
         </div>
