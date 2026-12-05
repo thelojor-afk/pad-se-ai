@@ -21,3 +21,13 @@
 .hardware-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .hardware-note{margin-bottom:0}
 @media(max-width:520px){.hardware-grid{grid-template-columns:1fr}.hardware-grid span{font-size:10px}.hardware-strip{width:94%}}
+
+.camera-panel{margin:0 0 10px;padding:13px;border:1px solid #395c59;border-radius:15px;background:#101c26}
+.camera-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.camera-heading strong{font-size:12px;color:#dff8ed}
+.camera-preview{display:block;width:100%;max-height: min(48vh,420px);aspect-ratio:4/3;object-fit:contain;background:#05080c;border-radius:10px}
+.camera-actions{display:flex;justify-content:center;margin-top:10px}
+.attachment-chip img{width:48px;height:48px;object-fit:cover;border-radius:7px}
+.attachment-chip span{flex:1;overflow-wrap:anywhere}
+.message-actions{display:flex;gap:12px;align-items:center}
+@media(max-width:520px){.camera-panel{padding:10px}.camera-preview{max-height:38vh}}
