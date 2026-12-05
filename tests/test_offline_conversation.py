@@ -27,6 +27,19 @@ class OfflineConversationTests(unittest.TestCase):
     def test_empty_message(self):
         self.assertIsNone(reply_offline("   "))
 
+    def test_followup_repeat_uses_previous_answer(self):
+        history = [{"role": "assistant", "content": "Saya Pad SE AI."}]
+        self.assertEqual(reply_offline("ulangi", history=history), "Saya Pad SE AI.")
+
+    def test_followup_detail_mentions_previous_answer(self):
+        history = [{"role": "assistant", "content": "Memori menyimpan riwayat."}]
+        answer = reply_offline("jelaskan lebih lanjut", history=history)
+        self.assertIn("Memori menyimpan riwayat.", answer)
+        self.assertIn("AI online", answer)
+
+    def test_followup_without_context_is_not_guessed(self):
+        self.assertIsNone(reply_offline("jelaskan lebih lanjut", history=[]))
+
 
 if __name__ == "__main__":
     unittest.main()
