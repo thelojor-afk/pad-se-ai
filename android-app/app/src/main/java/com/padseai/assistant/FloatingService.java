@@ -290,6 +290,18 @@ public class FloatingService extends Service {
     }
 
     private static final String API_KEY_ALIAS = "PadSEAI_Groq_Key";
+    private static final String DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
+
+    // Migrate model IDs that Groq retired for Free/Developer accounts.
+    private String getGroqModel() {
+        String model = prefs.getString("groq_model", DEFAULT_GROQ_MODEL);
+        if ("llama-3.3-70b-versatile".equals(model)
+                || "llama-3.1-8b-instant".equals(model)) {
+            model = DEFAULT_GROQ_MODEL;
+            prefs.edit().putString("groq_model", model).apply();
+        }
+        return model;
+    }
 
     private SecretKey getOrCreateApiKeySecret() throws Exception {
         KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
@@ -342,7 +354,7 @@ public class FloatingService extends Service {
     private String callGroq(String message) throws Exception {
         String apiKey = loadGroqApiKey();
         if (apiKey.isEmpty()) throw new IllegalStateException("API Key Groq belum disimpan.");
-        String model = prefs.getString("groq_model", "llama-3.3-70b-versatile");
+        String model = getGroqModel();
         URL url = new URL("https://api.groq.com/openai/v1/chat/completions");
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         try {
@@ -591,7 +603,7 @@ public class FloatingService extends Service {
         modelInput.setSingleLine(true);
         modelInput.setTextSize(13);
         modelInput.setHint("Model Groq");
-        modelInput.setText(prefs.getString("groq_model", "llama-3.3-70b-versatile"));
+        modelInput.setText(getGroqModel());
         connectionRow.addView(modelInput);
 
         Button saveGroq = new Button(this);
