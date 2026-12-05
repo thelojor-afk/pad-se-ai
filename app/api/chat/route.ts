@@ -30,8 +30,8 @@ export async function POST(request: NextRequest) {
     const attachmentName = typeof rawAttachment?.name === "string" ? rawAttachment.name.slice(0, 180) : "";
     const attachmentText = rawAttachment?.kind === "text" && typeof rawAttachment?.text === "string" ? rawAttachment.text.trim().slice(0, 12000) : "";
     const imageData = rawAttachment?.kind === "image" && typeof rawAttachment?.dataUrl === "string" ? rawAttachment.dataUrl : "";
-    const imageMatch = imageData.match(/^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
-    if (rawAttachment?.kind === "image" && (!imageMatch || imageData.length > 6_000_000)) {
+    const imageMatch = imageData.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+    if (rawAttachment?.kind === "image" && (!imageMatch || imageData.length > 4_000_000)) {
       return NextResponse.json({ error: "Gambar tidak valid atau terlalu besar. Pilih gambar JPEG, PNG, atau WebP di bawah batas ukuran." }, { status: 400 });
     }
     if (!Array.isArray(incoming) || incoming.length === 0 || incoming.length > 16) {
