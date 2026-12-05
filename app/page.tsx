@@ -4,6 +4,7 @@ import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 
 type Message = { role: "user" | "assistant"; content: string };
 type AssistantMode = "general" | "study" | "writing" | "coding" | "work";
+type TextAttachment = { name: string; text: string };
 type RecognitionInstance = {
   lang: string; interimResults: boolean; maxAlternatives: number;
   onstart: (() => void) | null; onresult: ((event: any) => void) | null;
@@ -28,6 +29,7 @@ export default function Home() {
   const [memory, setMemory] = useState("");
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [mode, setMode] = useState<AssistantMode>("general");
+  const [attachment, setAttachment] = useState<TextAttachment | null>(null);
   const [ready, setReady] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -143,7 +145,7 @@ export default function Home() {
     startListening();
   }
 
-  async function send(text = input, fromVoice = false) {
+  async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {\n    const file = event.target.files?.[0];\n    event.target.value = "";\n    if (!file) return;\n    const allowed = /\\.(txt|md|csv|json|html|css|js|ts|tsx|py|log)$/i.test(file.name);\n    if (!allowed) { setNotice("Format belum didukung. Gunakan TXT, MD, CSV, JSON, HTML, CSS, JS, TS, TSX, PY, atau LOG."); return; }\n    if (file.size > 120 * 1024) { setNotice("Ukuran file maksimal 120 KB untuk tahap ini."); return; }\n    try { const text = await file.text(); if (!text.trim()) { setNotice("File kosong atau tidak berisi teks."); return; } setAttachment({ name: file.name, text: text.slice(0, 12000) }); setNotice(text.length > 12000 ? "File dilampirkan; isi dibatasi 12.000 karakter." : "File siap dianalisis."); }\n    catch { setNotice("File tidak dapat dibaca sebagai teks."); }\n  }\n\n  async function send(text = input, fromVoice = false) {
     const prompt = text.trim();
     if (!prompt || busyRef.current) return;
     if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
@@ -157,13 +159,13 @@ export default function Home() {
     try {
       const response = await fetch("/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: next.slice(-12), memory: memory.trim().slice(0, 2000), mode }),
+        body: JSON.stringify({ messages: next.slice(-12), memory: memory.trim().slice(0, 2000), mode, attachment }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Permintaan gagal. Coba lagi.");
       const answer = String(data.reply || "").trim();
       if (!answer) throw new Error("AI mengirim jawaban kosong. Coba lagi.");
-      const completed: Message[] = [...next, { role: "assistant", content: answer }];
+      setAttachment(null);\n      const completed: Message[] = [...next, { role: "assistant", content: answer }];
       messagesRef.current = completed; setMessages(completed);
       if (voiceOnRef.current && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
@@ -250,7 +252,7 @@ export default function Home() {
         </section>
         <form className="composer" onSubmit={submit}>
           <textarea ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={keyDown} placeholder="Atau tulis pesan di sini…" rows={1} maxLength={6000} disabled={busy}/>
-          <div className="composer-tools"><div className="tools-left"><button type="button" className={"tool " + (voiceOn ? "active" : "")} onClick={toggleVoiceOutput} title="Suara jawaban">{speaking ? "♫ Berbicara" : voiceOn ? "♫ Suara aktif" : "Suara mati"}</button>{speaking && <button type="button" className="tool active" onClick={stopSpeech}>Hentikan suara</button>}{listening && <span className="tool active">◉ Mendengarkan</span>}</div><button type="submit" className="send" disabled={!input.trim() || busy} aria-label="Kirim pesan">↑</button></div>
+          <div className="composer-tools"><div className="tools-left"><label className="tool attach-tool">＋ File<input type="file" accept=".txt,.md,.csv,.json,.html,.css,.js,.ts,.tsx,.py,.log" onChange={handleFileChange} /></label><button type="button" className={"tool " + (voiceOn ? "active" : "")} onClick={toggleVoiceOutput} title="Suara jawaban">{speaking ? "♫ Berbicara" : voiceOn ? "♫ Suara aktif" : "Suara mati"}</button>{speaking && <button type="button" className="tool active" onClick={stopSpeech}>Hentikan suara</button>}{listening && <span className="tool active">◉ Mendengarkan</span>}</div><button type="submit" className="send" disabled={!input.trim() || busy} aria-label="Kirim pesan">↑</button></div>
         </form>
         <p className="disclaimer">Riwayat dan memori tersimpan lokal di browser. Mode Live memakai mikrofon selama sesi aktif. Tekan Akhiri untuk menghentikannya.</p>
       </footer>
