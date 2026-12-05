@@ -21,6 +21,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.text.InputType;
 
 import org.json.JSONObject;
 import java.io.OutputStream;
@@ -235,6 +236,9 @@ public class FloatingService extends Service {
 
         tokenInput = new EditText(this);
         tokenInput.setSingleLine(true);
+        tokenInput.setInputType(
+            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
+        );
         tokenInput.setHint("Token bridge dari Termux");
         tokenInput.setText(prefs.getString("bridge_token", ""));
         box.addView(tokenInput);
