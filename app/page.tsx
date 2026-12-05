@@ -151,7 +151,7 @@ export default function Home() {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    const allowed = /\\.(txt|md|csv|json|html|css|js|ts|tsx|py|log)$/i.test(file.name);
+    const allowed = /\.(txt|md|csv|json|html|css|js|ts|tsx|py|log)$/i.test(file.name);
     if (!allowed) { setNotice("Format belum didukung. Gunakan file teks seperti TXT, MD, CSV, JSON, HTML, CSS, JS, TS, TSX, PY, atau LOG."); return; }
     if (file.size > 120 * 1024) { setNotice("Ukuran file maksimal 120 KB."); return; }
     try {
