@@ -1,0 +1,33 @@
+name: Pad SE AI Web Check
+
+on:
+  push:
+    branches: [web-preview]
+    paths:
+      - "app/**"
+      - "package.json"
+      - "tsconfig.json"
+      - "next.config.ts"
+      - ".github/workflows/web-check.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "package.json"
+      - "tsconfig.json"
+      - "next.config.ts"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm install
+      - run: npm run build
+        env:
+          GROQ_API_KEY: build-placeholder
+          GROQ_MODEL: openai/gpt-oss-120b
