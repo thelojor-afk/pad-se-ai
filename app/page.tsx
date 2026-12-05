@@ -31,6 +31,8 @@ export default function Home() {
   const [mode, setMode] = useState<AssistantMode>("general");
   const [attachment, setAttachment] = useState<TextAttachment | null>(null);
   const [ready, setReady] = useState(false);
+  const [hardwareOpen, setHardwareOpen] = useState(false);
+  const [hardware, setHardware] = useState<{ camera: boolean; microphone: boolean; speech: boolean; vibration: boolean; fullscreen: boolean; clipboard: boolean; files: boolean; touch: number; screen: string; online: boolean } | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const recognitionRef = useRef<RecognitionInstance | null>(null);
@@ -214,6 +216,34 @@ export default function Home() {
     }
   }
 
+  function refreshHardware() {
+    const w = window as SpeechWindow;
+    setHardware({
+      camera: !!navigator.mediaDevices?.getUserMedia,
+      microphone: !!navigator.mediaDevices?.getUserMedia,
+      speech: !!(w.SpeechRecognition || w.webkitSpeechRecognition),
+      vibration: typeof navigator.vibrate === "function",
+      fullscreen: !!document.documentElement.requestFullscreen,
+      clipboard: !!navigator.clipboard?.writeText,
+      files: typeof File !== "undefined" && typeof FileReader !== "undefined",
+      touch: navigator.maxTouchPoints || 0,
+      screen: `${window.screen.width} × ${window.screen.height} · DPR ${window.devicePixelRatio || 1}`,
+      online: navigator.onLine,
+    });
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch { setNotice("Mode layar penuh tidak diizinkan browser pada halaman ini."); }
+  }
+
+  function testVibration() {
+    if (typeof navigator.vibrate === "function") navigator.vibrate([120, 70, 120]);
+    else setNotice("Browser tidak menyediakan akses getaran pada perangkat ini.");
+  }
+
   function submit(event: FormEvent) { event.preventDefault(); void send(); }
   function keyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); }
@@ -255,6 +285,29 @@ export default function Home() {
           <div className="status"><i /> ONLINE AI</div>
         </div>
       </header>
+      <div className="hardware-strip">
+        <button type="button" className="tool" onClick={() => { const next = !hardwareOpen; setHardwareOpen(next); if (next) refreshHardware(); }} aria-expanded={hardwareOpen}>▣ Fasilitas perangkat {hardwareOpen ? "−" : "+"}</button>
+        {hardwareOpen && <section className="hardware-panel">
+          <div className="hardware-heading"><strong>Diagnostik hardware browser</strong><button type="button" className="tool" onClick={refreshHardware}>Periksa ulang</button></div>
+          {!hardware ? <p>Memeriksa kemampuan browser…</p> : <>
+            <div className="hardware-grid">
+              <span>Mikrofon <b>{hardware.microphone ? "Tersedia" : "Tidak terdeteksi"}</b></span>
+              <span>Pengenalan suara <b>{hardware.speech ? "Tersedia" : "Tidak didukung"}</b></span>
+              <span>Kamera <b>{hardware.camera ? "API tersedia" : "Tidak didukung"}</b></span>
+              <span>Speaker / suara <b>{"speechSynthesis" in window ? "Tersedia" : "Tidak didukung"}</b></span>
+              <span>Getaran <b>{hardware.vibration ? "Tersedia" : "Tidak didukung"}</b></span>
+              <span>Layar penuh <b>{hardware.fullscreen ? "Tersedia" : "Tidak didukung"}</b></span>
+              <span>Clipboard <b>{hardware.clipboard ? "Tersedia" : "Terbatas"}</b></span>
+              <span>Pilih file <b>{hardware.files ? "Tersedia" : "Tidak didukung"}</b></span>
+              <span>Layar <b>{hardware.screen}</b></span>
+              <span>Layar sentuh <b>{hardware.touch} titik sentuh</b></span>
+              <span>Jaringan <b>{hardware.online ? "Online" : "Offline"}</b></span>
+            </div>
+            <div className="hardware-actions"><button type="button" className="tool" onClick={testVibration}>Tes getaran</button><button type="button" className="tool" onClick={() => void toggleFullscreen()}>Layar penuh</button><button type="button" className="tool" onClick={startLive}>Tes mikrofon</button></div>
+            <p className="hardware-note">Status menunjukkan dukungan browser, bukan jaminan perangkat sedang memberi izin. Kamera dan mikrofon baru diakses setelah kamu menekan fitur yang memerlukannya. Informasi baterai dan sensor tidak ditampilkan bila browser tidak menyediakan API yang aman.</p>
+          </>}
+        </section>}
+      </div>
       {memoryOpen && <section style={{width:"min(790px,92%)",margin:"14px auto 0",padding:14,border:"1px solid #334252",borderRadius:14,background:"#111b26"}}>
         <strong style={{fontSize:13}}>Memori pribadi perangkat</strong>
         <p style={{fontSize:11,color:"#91a1b2",lineHeight:1.6,margin:"6px 0 10px"}}>Catat preferensi atau konteks yang ingin Pad ingat. Memori ini tersimpan di browser perangkat ini dan dikirim bersama pesan saat meminta jawaban.</p>
