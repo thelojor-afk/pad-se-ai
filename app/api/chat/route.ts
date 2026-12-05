@@ -1,0 +1,58 @@
+import { NextRequest, NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
+const SYSTEM_PROMPT = `Kamu adalah Pad SE AI, asisten pribadi yang ramah, cerdas, teliti, dan komunikatif. Jawab dalam bahasa yang digunakan pengguna; utamakan bahasa Indonesia yang alami. Berikan jawaban jelas, praktis, dan tidak mengarang fakta. Jika tidak yakin, katakan terus terang.`;
+
+export async function POST(request: NextRequest) {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) {
+    return NextResponse.json({ error: "Server belum dikonfigurasi. Tambahkan GROQ_API_KEY di Environment Variables Vercel." }, { status: 503 });
+  }
+
+  try {
+    const body = await request.json();
+    const incoming = body?.messages;
+    if (!Array.isArray(incoming) || incoming.length === 0 || incoming.length > 16) {
+      return NextResponse.json({ error: "Format percakapan tidak valid." }, { status: 400 });
+    }
+
+    const messages = incoming.map((item: { role?: string; content?: string }) => {
+      if (!["user", "assistant"].includes(item?.role || "") || typeof item?.content !== "string") {
+        throw new Error("Pesan tidak valid.");
+      }
+      const content = item.content.trim();
+      if (!content || content.length > 6000) throw new Error("Pesan kosong atau terlalu panjang (maksimal 6.000 karakter).");
+      return { role: item.role, content };
+    });
+
+    if (messages[messages.length - 1].role !== "user") {
+      return NextResponse.json({ error: "Pesan terakhir harus berasal dari pengguna." }, { status: 400 });
+    }
+
+    const upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: MODEL, messages: [{ role: "system", content: SYSTEM_PROMPT }, ...messages], max_completion_tokens: 1200, temperature: 0.7 }),
+      signal: AbortSignal.timeout(45000),
+      cache: "no-store",
+    });
+
+    const data = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) {
+      const message = data?.error?.message || "Layanan AI sedang tidak dapat dihubungi.";
+      return NextResponse.json({ error: message }, { status: upstream.status === 429 ? 429 : 502 });
+    }
+    const reply = data?.choices?.[0]?.message?.content;
+    if (typeof reply !== "string" || !reply.trim()) {
+      return NextResponse.json({ error: "AI mengirim jawaban kosong. Coba lagi." }, { status: 502 });
+    }
+    return NextResponse.json({ reply: reply.trim(), model: data.model || MODEL });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Terjadi kesalahan pada server.";
+    const status = message.includes("Pesan") ? 400 : 500;
+    return NextResponse.json({ error: message }, { status });
+  }
+}
