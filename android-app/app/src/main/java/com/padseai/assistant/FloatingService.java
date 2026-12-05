@@ -6,12 +6,19 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.Manifest;
 import android.graphics.PixelFormat;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Bundle;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -30,6 +37,8 @@ import java.io.ByteArrayOutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -45,8 +54,13 @@ public class FloatingService extends Service {
     private EditText input;
     private EditText tokenInput;
     private Button sendButton;
+    private Button voiceButton;
 
     private SharedPreferences prefs;
+    private SpeechRecognizer speechRecognizer;
+    private TextToSpeech textToSpeech;
+    private boolean ttsReady = false;
+    private boolean voiceOutputEnabled = false;
 
     private WindowManager.LayoutParams params(int width, int height, int gravity) {
         WindowManager.LayoutParams layout = new WindowManager.LayoutParams(
@@ -79,6 +93,94 @@ public class FloatingService extends Service {
             .build();
 
         startForeground(1, notification);
+    }
+
+    private void setupSpeech() {
+        textToSpeech = new TextToSpeech(this, status -> {
+            if (status == TextToSpeech.SUCCESS) {
+                int result = textToSpeech.setLanguage(new Locale("id", "ID"));
+                ttsReady = result != TextToSpeech.LANG_MISSING_DATA
+                        && result != TextToSpeech.LANG_NOT_SUPPORTED;
+            }
+        });
+
+        if (SpeechRecognizer.isRecognitionAvailable(this)) {
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            speechRecognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle params) {
+                    handler.post(() -> appendMessage("Pad SE AI: Silakan bicara..."));
+                }
+                @Override public void onBeginningOfSpeech() {}
+                @Override public void onRmsChanged(float rmsdB) {}
+                @Override public void onBufferReceived(byte[] buffer) {}
+                @Override public void onEndOfSpeech() {
+                    handler.post(() -> appendMessage("Pad SE AI: Memproses suara..."));
+                }
+                @Override public void onError(int error) {
+                    handler.post(() -> appendMessage(
+                        "Pad SE AI: Suara belum terbaca (kode " + error + "). Coba lagi."
+                    ));
+                }
+                @Override public void onResults(Bundle results) {
+                    ArrayList<String> matches = results == null ? null
+                        : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (matches != null && !matches.isEmpty()) {
+                        String transcript = matches.get(0);
+                        handler.post(() -> {
+                            if (input != null) input.setText(transcript);
+                            appendMessage("Kamu (suara): " + transcript);
+                        });
+                    } else {
+                        handler.post(() -> appendMessage("Pad SE AI: Saya belum menangkap kata-katanya."));
+                    }
+                }
+                @Override public void onPartialResults(Bundle partialResults) {}
+                @Override public void onEvent(int eventType, Bundle params) {}
+            });
+        }
+    }
+
+    private void startListening() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            appendMessage("Pad SE AI: Izinkan mikrofon dari halaman utama aplikasi terlebih dahulu.");
+            return;
+        }
+        if (speechRecognizer == null) {
+            appendMessage("Pad SE AI: Layanan pengenal suara tidak tersedia di perangkat ini.");
+            return;
+        }
+
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(
+            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+        );
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID");
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "id-ID");
+        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+        try {
+            speechRecognizer.startListening(intent);
+        } catch (Exception error) {
+            appendMessage("Pad SE AI: Tidak bisa memulai pengenalan suara.");
+        }
+    }
+
+    private void toggleVoiceOutput() {
+        voiceOutputEnabled = !voiceOutputEnabled;
+        if (voiceButton != null) {
+            voiceButton.setText(voiceOutputEnabled
+                ? "SUARA JAWABAN: AKTIF" : "SUARA JAWABAN: MATI");
+        }
+        appendMessage(voiceOutputEnabled
+            ? "Pad SE AI: Jawaban suara diaktifkan."
+            : "Pad SE AI: Jawaban suara dimatikan.");
+    }
+
+    private void speak(String text) {
+        if (voiceOutputEnabled && ttsReady && textToSpeech != null) {
+            textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pad-se-ai-reply");
+        }
     }
 
     private void createBubble() {
@@ -130,7 +232,7 @@ public class FloatingService extends Service {
     }
 
     private void appendMessage(String text) {
-        messages.append(text + "\n\n");
+        if (messages != null) messages.append(text + "\n\n");
     }
 
     private void sendMessage() {
@@ -211,6 +313,7 @@ public class FloatingService extends Service {
             final String answer = result;
             handler.post(() -> {
                 appendMessage("Pad SE AI: " + answer);
+                speak(answer);
                 sendButton.setEnabled(true);
             });
         });
@@ -257,8 +360,18 @@ public class FloatingService extends Service {
         box.addView(scroll, scrollParams);
 
         input = new EditText(this);
-        input.setHint("Tulis pesan...");
+        input.setHint("Tulis pesan atau gunakan Bicara...");
         box.addView(input);
+
+        Button voice = new Button(this);
+        voice.setText("🎙 BICARA");
+        voice.setOnClickListener(v -> startListening());
+        box.addView(voice);
+
+        voiceButton = new Button(this);
+        voiceButton.setText("SUARA JAWABAN: MATI");
+        voiceButton.setOnClickListener(v -> toggleVoiceOutput());
+        box.addView(voiceButton);
 
         sendButton = new Button(this);
         sendButton.setText("Kirim ke Pad SE AI");
@@ -291,6 +404,13 @@ public class FloatingService extends Service {
             panel = null;
         }
         panelVisible = false;
+        messages = null;
+        input = null;
+        tokenInput = null;
+        sendButton = null;
+        voiceButton = null;
+        if (speechRecognizer != null) speechRecognizer.cancel();
+        if (textToSpeech != null) textToSpeech.stop();
     }
 
     @Override
@@ -298,6 +418,7 @@ public class FloatingService extends Service {
         super.onCreate();
         prefs = getSharedPreferences("pad_se_ai", MODE_PRIVATE);
         windowManager = (WindowManager)getSystemService(WINDOW_SERVICE);
+        setupSpeech();
         createNotification();
         createBubble();
     }
@@ -313,6 +434,15 @@ public class FloatingService extends Service {
         if (bubble != null) {
             windowManager.removeView(bubble);
             bubble = null;
+        }
+        if (speechRecognizer != null) {
+            speechRecognizer.destroy();
+            speechRecognizer = null;
+        }
+        if (textToSpeech != null) {
+            textToSpeech.stop();
+            textToSpeech.shutdown();
+            textToSpeech = null;
         }
         executor.shutdownNow();
         super.onDestroy();
