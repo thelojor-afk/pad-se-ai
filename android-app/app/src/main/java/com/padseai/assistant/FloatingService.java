@@ -10,6 +10,7 @@ import android.content.pm.PackageManager;
 import android.Manifest;
 import android.graphics.PixelFormat;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.Handler;
@@ -185,16 +186,21 @@ public class FloatingService extends Service {
 
     private void createBubble() {
         TextView button = new TextView(this);
-        button.setText("AI");
+        button.setText("✦");
         button.setTextColor(Color.WHITE);
-        button.setTextSize(18);
+        button.setTextSize(24);
         button.setGravity(Gravity.CENTER);
-        button.setBackgroundColor(Color.rgb(25, 110, 80));
-        button.setElevation(12);
+        GradientDrawable bubbleBg = new GradientDrawable();
+        bubbleBg.setShape(GradientDrawable.OVAL);
+        bubbleBg.setColor(Color.rgb(20, 120, 88));
+        bubbleBg.setStroke(2, Color.WHITE);
+        button.setBackground(bubbleBg);
+        button.setElevation(10);
 
-        WindowManager.LayoutParams p = params(58, 58, Gravity.TOP | Gravity.START);
-        p.x = 20;
-        p.y = 250;
+        int bubbleSize = (int)(48 * getResources().getDisplayMetrics().density);
+        WindowManager.LayoutParams p = params(bubbleSize, bubbleSize, Gravity.TOP | Gravity.START);
+        p.x = 12;
+        p.y = 180;
 
         button.setOnTouchListener(new View.OnTouchListener() {
             float downX, downY;
@@ -319,6 +325,10 @@ public class FloatingService extends Service {
         });
     }
 
+    private int dp(float value) {
+        return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
     private void togglePanel() {
         if (panelVisible) {
             removePanel();
@@ -327,71 +337,147 @@ public class FloatingService extends Service {
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(22, 18, 22, 18);
-        box.setBackgroundColor(Color.WHITE);
-        box.setElevation(16);
+        box.setPadding(dp(14), dp(12), dp(14), dp(12));
+        GradientDrawable panelBg = new GradientDrawable();
+        panelBg.setColor(Color.rgb(250, 252, 251));
+        panelBg.setCornerRadius(dp(22));
+        panelBg.setStroke(dp(1), Color.rgb(220, 232, 226));
+        box.setBackground(panelBg);
+        box.setElevation(dp(18));
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView heading = new TextView(this);
-        heading.setText("Pad SE AI");
+        heading.setText("✦  Pad SE AI");
         heading.setTextColor(Color.rgb(20, 90, 65));
-        heading.setTextSize(20);
-        box.addView(heading);
+        heading.setTextSize(18);
+        heading.setTypeface(null, android.graphics.Typeface.BOLD);
+        top.addView(heading, new LinearLayout.LayoutParams(0, dp(42), 1));
 
-        tokenInput = new EditText(this);
-        tokenInput.setSingleLine(true);
-        tokenInput.setInputType(
-            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
-        );
-        tokenInput.setHint("Token bridge dari Termux");
-        tokenInput.setText(prefs.getString("bridge_token", ""));
-        box.addView(tokenInput);
+        Button close = new Button(this);
+        close.setText("✕");
+        close.setTextSize(16);
+        close.setMinWidth(0);
+        close.setMinimumWidth(0);
+        close.setPadding(0, 0, 0, 0);
+        top.addView(close, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        close.setOnClickListener(v -> removePanel());
+        box.addView(top);
+
+        TextView subtitle = new TextView(this);
+        subtitle.setText("Asisten pribadi • siap membantu");
+        subtitle.setTextColor(Color.rgb(105, 120, 112));
+        subtitle.setTextSize(12);
+        box.addView(subtitle);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
         messages = new TextView(this);
-        messages.setText("Halo! Saya Pad SE AI. Terhubung ke mesin Python lokal.");
-        messages.setTextColor(Color.BLACK);
-        messages.setTextSize(15);
-        messages.setPadding(0, 16, 0, 16);
+        messages.setText("Halo! Ada yang bisa saya bantu?");
+        messages.setTextColor(Color.rgb(35, 45, 40));
+        messages.setTextSize(14);
+        messages.setPadding(dp(4), dp(12), dp(4), dp(12));
         scroll.addView(messages);
 
         LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1
         );
+        scrollParams.topMargin = dp(8);
+        scrollParams.bottomMargin = dp(8);
         box.addView(scroll, scrollParams);
 
+        LinearLayout connectionRow = new LinearLayout(this);
+        connectionRow.setOrientation(LinearLayout.VERTICAL);
+
+        Button connectionToggle = new Button(this);
+        connectionToggle.setText("⚙ Pengaturan koneksi");
+        connectionToggle.setTextSize(11);
+        connectionToggle.setAllCaps(false);
+        connectionToggle.setOnClickListener(v -> {
+            if (tokenInput.getVisibility() == View.VISIBLE) {
+                tokenInput.setVisibility(View.GONE);
+                connectionToggle.setText("⚙ Pengaturan koneksi");
+            } else {
+                tokenInput.setVisibility(View.VISIBLE);
+                connectionToggle.setText("Tutup pengaturan koneksi");
+            }
+        });
+        connectionRow.addView(connectionToggle);
+
+        tokenInput = new EditText(this);
+        tokenInput.setSingleLine(true);
+        tokenInput.setTextSize(13);
+        tokenInput.setInputType(
+            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
+        );
+        tokenInput.setHint("Token bridge dari Termux");
+        tokenInput.setText(prefs.getString("bridge_token", ""));
+        tokenInput.setVisibility(View.GONE);
+        connectionRow.addView(tokenInput);
+        box.addView(connectionRow);
+
+        LinearLayout inputRow = new LinearLayout(this);
+        inputRow.setOrientation(LinearLayout.HORIZONTAL);
+        inputRow.setGravity(Gravity.CENTER_VERTICAL);
+
         input = new EditText(this);
-        input.setHint("Tulis pesan atau gunakan Bicara...");
-        box.addView(input);
+        input.setSingleLine(false);
+        input.setMaxLines(3);
+        input.setTextSize(14);
+        input.setHint("Tulis pesan...");
+        input.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable inputBg = new GradientDrawable();
+        inputBg.setColor(Color.WHITE);
+        inputBg.setCornerRadius(dp(18));
+        inputBg.setStroke(dp(1), Color.rgb(210, 225, 217));
+        input.setBackground(inputBg);
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(0, dp(48), 1);
+        inputParams.rightMargin = dp(6);
+        inputRow.addView(input, inputParams);
 
         Button voice = new Button(this);
-        voice.setText("🎙 BICARA");
+        voice.setText("🎙");
+        voice.setTextSize(16);
+        voice.setMinWidth(0);
+        voice.setMinimumWidth(0);
+        voice.setPadding(0, 0, 0, 0);
+        inputRow.addView(voice, new LinearLayout.LayoutParams(dp(48), dp(48)));
         voice.setOnClickListener(v -> startListening());
-        box.addView(voice);
-
-        voiceButton = new Button(this);
-        voiceButton.setText("SUARA JAWABAN: MATI");
-        voiceButton.setOnClickListener(v -> toggleVoiceOutput());
-        box.addView(voiceButton);
 
         sendButton = new Button(this);
-        sendButton.setText("Kirim ke Pad SE AI");
+        sendButton.setText("➤");
+        sendButton.setTextSize(18);
+        sendButton.setMinWidth(0);
+        sendButton.setMinimumWidth(0);
+        sendButton.setPadding(0, 0, 0, 0);
+        LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(dp(48), dp(48));
+        sendParams.leftMargin = dp(4);
+        inputRow.addView(sendButton, sendParams);
         sendButton.setOnClickListener(v -> sendMessage());
-        box.addView(sendButton);
+        box.addView(inputRow);
 
-        Button close = new Button(this);
-        close.setText("Tutup panel");
-        close.setOnClickListener(v -> removePanel());
-        box.addView(close);
+        voiceButton = new Button(this);
+        voiceButton.setText("🔊  Suara jawaban mati");
+        voiceButton.setTextSize(11);
+        voiceButton.setAllCaps(false);
+        voiceButton.setOnClickListener(v -> {
+            toggleVoiceOutput();
+            voiceButton.setText(voiceOutputEnabled
+                ? "🔊  Suara jawaban aktif" : "🔇  Suara jawaban mati");
+        });
+        box.addView(voiceButton);
 
         WindowManager.LayoutParams p = params(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            Math.min(getResources().getDisplayMetrics().widthPixels - dp(24), dp(420)),
+            Math.min(getResources().getDisplayMetrics().heightPixels - dp(80), dp(560)),
             Gravity.CENTER
         );
-        p.width = (int)(getResources().getDisplayMetrics().widthPixels * 0.88);
-        p.height = (int)(getResources().getDisplayMetrics().heightPixels * 0.82);
         p.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+        p.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN;
 
         panel = box;
         windowManager.addView(panel, p);
