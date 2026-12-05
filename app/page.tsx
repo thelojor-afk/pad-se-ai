@@ -168,7 +168,6 @@ export default function Home() {
     }
   }
 
-  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {\n    const file = event.target.files?.[0];\n    event.target.value = "";\n    if (!file) return;\n    const allowed = /\\.(txt|md|csv|json|html|css|js|ts|tsx|py|log)$/i.test(file.name);\n    if (!allowed) { setNotice("Format belum didukung. Gunakan TXT, MD, CSV, JSON, HTML, CSS, JS, TS, TSX, PY, atau LOG."); return; }\n    if (file.size > 120 * 1024) { setNotice("Ukuran file maksimal 120 KB untuk tahap ini."); return; }\n    try { const text = await file.text(); if (!text.trim()) { setNotice("File kosong atau tidak berisi teks."); return; } setAttachment({ name: file.name, text: text.slice(0, 12000) }); setNotice(text.length > 12000 ? "File dilampirkan; isi dibatasi 12.000 karakter." : "File siap dianalisis."); }\n    catch { setNotice("File tidak dapat dibaca sebagai teks."); }\n  }\n\n  async function send(text = input, fromVoice = false) {
     const prompt = text.trim();
     if (!prompt || busyRef.current) return;
     if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
