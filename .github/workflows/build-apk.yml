@@ -56,3 +56,18 @@ jobs:
         with:
           name: Pad-SE-AI-APK
           path: android-app/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Verify APK includes the embedded Python runtime
+        shell: bash
+        run: |
+          set -eu
+          APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          SIZE="$(stat -c%s "$APK")"
+          echo "APK size: $SIZE bytes"
+          if [ "$SIZE" -lt 5000000 ]; then
+            echo "::error::APK terlalu kecil; runtime Python kemungkinan tidak ikut terpaket."
+            exit 1
+          fi
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libpython3.10.so'
+          echo "Python 3.10 ARM64 runtime ditemukan di dalam APK."

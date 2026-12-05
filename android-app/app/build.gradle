@@ -1,5 +1,6 @@
 plugins {
     id 'com.android.application'
+    id 'com.chaquo.python'
 }
 
 android {
@@ -10,7 +11,24 @@ android {
         applicationId 'com.padseai.assistant'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
+
+        // Redmi Pad SE menggunakan ARM 64-bit; satu ABI menjaga ukuran APK tetap efisien.
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.10"
+    }
+    sourceSets {
+        getByName("main") {
+            // Sertakan mesin Python asli dari folder core/ tanpa menyalin atau menggandakannya.
+            srcDir("../../core")
+        }
     }
 }

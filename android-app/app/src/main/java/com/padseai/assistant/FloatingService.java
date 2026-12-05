@@ -32,6 +32,9 @@ import android.widget.TextView;
 import android.text.InputType;
 
 import org.json.JSONObject;
+
+import com.chaquo.python.Python;
+import com.chaquo.python.android.AndroidPlatform;
 import java.io.OutputStream;
 import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
@@ -276,6 +279,21 @@ public class FloatingService extends Service {
         if (messages != null) messages.append(text + "\n\n");
     }
 
+    private String getOfflineReply(String message) {
+        try {
+            if (!Python.isStarted()) {
+                Python.start(new AndroidPlatform(this));
+            }
+            Python python = Python.getInstance();
+            return python.getModule("pad_mobile")
+                .callAttr("respond", message, getFilesDir().getAbsolutePath())
+                .toString();
+        } catch (Exception error) {
+            return "Mesin offline belum dapat dijalankan. Detail: "
+                + error.getClass().getSimpleName();
+        }
+    }
+
     private void sendMessage() {
         if (input == null || tokenInput == null) return;
         String message = input.getText().toString().trim();
@@ -283,23 +301,24 @@ public class FloatingService extends Service {
 
         if (message.isEmpty()) return;
 
-        if (token.isEmpty()) {
-            appendMessage("Pad SE AI: Masukkan token bridge dari Termux terlebih dahulu.");
-            return;
-        }
-
-        prefs.edit().putString("bridge_token", token).apply();
         input.setText("");
         appendMessage("Kamu: " + message);
-        appendMessage("Pad SE AI: Sedang memproses...");
+        appendMessage(token.isEmpty()
+            ? "Pad SE AI: Menjawab menggunakan mesin offline..."
+            : "Pad SE AI: Sedang memproses...");
 
+        if (!token.isEmpty()) {
+            prefs.edit().putString("bridge_token", token).apply();
+        }
         if (sendButton != null) sendButton.setEnabled(false);
 
         executor.execute(() -> {
             HttpURLConnection connection = null;
             String result;
 
-            try {
+            if (token.isEmpty()) {
+                result = getOfflineReply(message);
+            } else try {
                 URL url = new URL("http://127.0.0.1:8766/chat");
                 connection = (HttpURLConnection) url.openConnection();
                 connection.setRequestMethod("POST");
@@ -346,8 +365,8 @@ public class FloatingService extends Service {
                 }
 
             } catch (Exception error) {
-                result = "Tidak dapat menghubungi bridge. Pastikan Termux menjalankan server Python. Detail: "
-                    + error.getClass().getSimpleName();
+                result = getOfflineReply(message)
+                    + "\\n\\n(Koneksi bridge tidak tersedia; jawaban diberikan dalam mode offline.)";
             } finally {
                 if (connection != null) connection.disconnect();
             }
