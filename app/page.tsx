@@ -155,12 +155,12 @@ export default function Home() {
     if (!file.type.startsWith("image/")) throw new Error("File bukan gambar.");
     if (file.size > 15 * 1024 * 1024) throw new Error("Ukuran gambar maksimal 15 MB.");
     const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas"); canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const context = canvas.getContext("2d"); if (!context) throw new Error("Browser tidak dapat memproses gambar.");
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
-    if (dataUrl.length > 5_500_000) throw new Error("Gambar terlalu besar setelah diproses. Pilih foto lain.");
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.68);
+    if (dataUrl.length > 3_500_000) throw new Error("Gambar terlalu besar setelah diproses. Pilih foto lain.");
     setAttachment({ kind: "image", name: file.name || "Foto kamera", dataUrl }); setNotice("Foto siap dianalisis. Tulis pertanyaan lalu tekan Kirim.");
   }
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -183,7 +183,7 @@ export default function Home() {
   function closeCamera() { cameraStreamRef.current?.getTracks().forEach((track) => track.stop()); cameraStreamRef.current = null; setCameraOpen(false); }
   function capturePhoto() {
     const video = videoRef.current; if (!video || !video.videoWidth) { setNotice("Kamera belum siap mengambil foto."); return; }
-    const canvas = document.createElement("canvas"); const scale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
+    const canvas = document.createElement("canvas"); const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
     canvas.width = Math.round(video.videoWidth * scale); canvas.height = Math.round(video.videoHeight * scale);
     const context = canvas.getContext("2d"); if (!context) { setNotice("Tidak dapat memproses hasil kamera."); return; }
     context.drawImage(video, 0, 0, canvas.width, canvas.height); const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
