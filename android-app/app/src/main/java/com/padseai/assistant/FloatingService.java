@@ -30,6 +30,14 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.text.InputType;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+import java.security.KeyStore;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 
 import org.json.JSONObject;
 
@@ -57,6 +65,8 @@ public class FloatingService extends Service {
     private TextView messages;
     private EditText input;
     private EditText tokenInput;
+    private EditText apiKeyInput;
+    private EditText modelInput;
     private Button sendButton;
     private Button voiceButton;
 
@@ -279,6 +289,97 @@ public class FloatingService extends Service {
         if (messages != null) messages.append(text + "\n\n");
     }
 
+    private static final String API_KEY_ALIAS = "PadSEAI_Groq_Key";
+
+    private SecretKey getOrCreateApiKeySecret() throws Exception {
+        KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
+        keyStore.load(null);
+        if (keyStore.containsAlias(API_KEY_ALIAS)) {
+            return ((SecretKey) keyStore.getKey(API_KEY_ALIAS, null));
+        }
+        KeyGenerator generator = KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore"
+        );
+        generator.init(new KeyGenParameterSpec.Builder(
+            API_KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT
+        ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+         .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+         .setRandomizedEncryptionRequired(true)
+         .build());
+        return generator.generateKey();
+    }
+
+    private void saveGroqApiKey(String apiKey) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateApiKeySecret());
+        byte[] encrypted = cipher.doFinal(apiKey.getBytes(StandardCharsets.UTF_8));
+        prefs.edit()
+            .putString("groq_api_iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
+            .putString("groq_api_cipher", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            .apply();
+    }
+
+    private String loadGroqApiKey() {
+        try {
+            String ivText = prefs.getString("groq_api_iv", "");
+            String cipherText = prefs.getString("groq_api_cipher", "");
+            if (ivText.isEmpty() || cipherText.isEmpty()) return "";
+            KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
+            keyStore.load(null);
+            SecretKey secret = (SecretKey) keyStore.getKey(API_KEY_ALIAS, null);
+            if (secret == null) return "";
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, secret,
+                new GCMParameterSpec(128, Base64.decode(ivText, Base64.NO_WRAP)));
+            byte[] plain = cipher.doFinal(Base64.decode(cipherText, Base64.NO_WRAP));
+            return new String(plain, StandardCharsets.UTF_8);
+        } catch (Exception error) {
+            return "";
+        }
+    }
+
+    private String callGroq(String message) throws Exception {
+        String apiKey = loadGroqApiKey();
+        if (apiKey.isEmpty()) throw new IllegalStateException("API Key Groq belum disimpan.");
+        String model = prefs.getString("groq_model", "llama-3.3-70b-versatile");
+        URL url = new URL("https://api.groq.com/openai/v1/chat/completions");
+        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        try {
+            connection.setRequestMethod("POST");
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(60000);
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Authorization", "Bearer " + apiKey);
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            JSONObject payload = new JSONObject();
+            payload.put("model", model);
+            org.json.JSONArray chat = new org.json.JSONArray();
+            chat.put(new JSONObject().put("role", "user").put("content", message));
+            payload.put("messages", chat);
+            payload.put("max_tokens", 700);
+            byte[] data = payload.toString().getBytes(StandardCharsets.UTF_8);
+            connection.setFixedLengthStreamingMode(data.length);
+            try (OutputStream out = connection.getOutputStream()) { out.write(data); }
+            int status = connection.getResponseCode();
+            InputStream stream = status >= 200 && status < 300
+                ? connection.getInputStream() : connection.getErrorStream();
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            byte[] chunk = new byte[2048]; int count;
+            try (InputStream in = stream) {
+                while ((count = in.read(chunk)) != -1) buffer.write(chunk, 0, count);
+            }
+            JSONObject response = new JSONObject(buffer.toString(StandardCharsets.UTF_8.name()));
+            if (status == 200) {
+                return response.getJSONArray("choices").getJSONObject(0)
+                    .getJSONObject("message").optString("content", "Jawaban kosong.");
+            }
+            if (status == 401) throw new IllegalStateException("API Key Groq tidak valid.");
+            if (status == 429) throw new IllegalStateException("Batas penggunaan Groq tercapai. Coba lagi nanti.");
+            throw new IllegalStateException("Groq HTTP " + status + ": " + response.optString("error"));
+        } finally { connection.disconnect(); }
+    }
+
     private String getOfflineReply(String message) {
         try {
             if (!Python.isStarted()) {
@@ -298,6 +399,7 @@ public class FloatingService extends Service {
         if (input == null || tokenInput == null) return;
         String message = input.getText().toString().trim();
         String token = tokenInput.getText().toString().trim();
+        String groqKey = loadGroqApiKey();
 
         if (message.isEmpty()) return;
 
@@ -316,7 +418,14 @@ public class FloatingService extends Service {
             HttpURLConnection connection = null;
             String result;
 
-            if (token.isEmpty()) {
+            if (!groqKey.isEmpty()) {
+                try {
+                    result = callGroq(message);
+                } catch (Exception groqError) {
+                    result = getOfflineReply(message)
+                        + "\\n\\n(Groq gagal: " + groqError.getMessage() + "; beralih ke offline.)";
+                }
+            } else if (token.isEmpty()) {
                 result = getOfflineReply(message);
             } else try {
                 URL url = new URL("http://127.0.0.1:8766/chat");
@@ -471,6 +580,51 @@ public class FloatingService extends Service {
         tokenInput.setText(prefs.getString("bridge_token", ""));
         tokenInput.setVisibility(View.GONE);
         connectionRow.addView(tokenInput);
+        apiKeyInput = new EditText(this);
+        apiKeyInput.setSingleLine(true);
+        apiKeyInput.setTextSize(13);
+        apiKeyInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        apiKeyInput.setHint("API Key Groq (disimpan terenkripsi)");
+        connectionRow.addView(apiKeyInput);
+
+        modelInput = new EditText(this);
+        modelInput.setSingleLine(true);
+        modelInput.setTextSize(13);
+        modelInput.setHint("Model Groq");
+        modelInput.setText(prefs.getString("groq_model", "llama-3.3-70b-versatile"));
+        connectionRow.addView(modelInput);
+
+        Button saveGroq = new Button(this);
+        saveGroq.setText("Simpan API Key Groq");
+        saveGroq.setAllCaps(false);
+        saveGroq.setOnClickListener(v -> {
+            String key = apiKeyInput.getText().toString().trim();
+            String model = modelInput.getText().toString().trim();
+            try {
+                if (!key.isEmpty()) saveGroqApiKey(key);
+                if (!model.isEmpty()) prefs.edit().putString("groq_model", model).apply();
+                apiKeyInput.setText("");
+                appendMessage("Pad SE AI: Pengaturan Groq tersimpan aman di perangkat.");
+            } catch (Exception error) {
+                appendMessage("Pad SE AI: Gagal menyimpan API Key secara aman.");
+            }
+        });
+        connectionRow.addView(saveGroq);
+
+        Button testGroq = new Button(this);
+        testGroq.setText("Uji koneksi Groq");
+        testGroq.setAllCaps(false);
+        testGroq.setOnClickListener(v -> {
+            appendMessage("Pad SE AI: Menguji koneksi Groq...");
+            executor.execute(() -> {
+                String status;
+                try { status = "Koneksi Groq berhasil: " + callGroq("Balas hanya: OK"); }
+                catch (Exception error) { status = "Uji Groq gagal: " + error.getMessage(); }
+                final String report = status;
+                handler.post(() -> appendMessage("Pad SE AI: " + report));
+            });
+        });
+        connectionRow.addView(testGroq);
         box.addView(connectionRow);
 
         LinearLayout inputRow = new LinearLayout(this);
@@ -548,6 +702,8 @@ public class FloatingService extends Service {
         messages = null;
         input = null;
         tokenInput = null;
+        apiKeyInput = null;
+        modelInput = null;
         sendButton = null;
         voiceButton = null;
         if (speechRecognizer != null) speechRecognizer.cancel();
