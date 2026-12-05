@@ -1,0 +1,50 @@
+name: Pad SE AI - Build Optimizer Package
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tools/pad_optimizer.sh'
+      - '.github/workflows/pad-optimizer.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pad-se-optimizer
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate script
+        run: |
+          bash -n tools/pad_optimizer.sh
+          test -s tools/pad_optimizer.sh
+
+      - name: Package for Termux
+        run: |
+          mkdir -p dist/pad-se-ai-optimizer
+          install -m 0755 tools/pad_optimizer.sh dist/pad-se-ai-optimizer/pad_optimizer.sh
+          cat > dist/pad-se-ai-optimizer/README.txt <<'EOF'
+Pad SE AI - Optimizer non-root untuk Termux
+
+Jalankan:
+  bash pad_optimizer.sh
+
+Skrip hanya mengumpulkan diagnostik dan menampilkan rekomendasi.
+Skrip tidak mengubah kernel, governor, partisi, aplikasi sistem, atau pengaturan Android.
+EOF
+          tar -czf pad-se-ai-optimizer-termux.tar.gz -C dist pad-se-ai-optimizer
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: pad-se-ai-optimizer-termux
+          path: pad-se-ai-optimizer-termux.tar.gz
+          if-no-files-found: error
+          retention-days: 14
