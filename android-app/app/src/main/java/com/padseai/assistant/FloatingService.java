@@ -128,8 +128,18 @@ public class FloatingService extends Service {
                     if (matches != null && !matches.isEmpty()) {
                         String transcript = matches.get(0);
                         handler.post(() -> {
-                            if (input != null) input.setText(transcript);
-                            appendMessage("Kamu (suara): " + transcript);
+                            if (input != null) {
+                                input.setText(transcript);
+                                appendMessage("Kamu (suara): " + transcript);
+                                // Hasil ucapan langsung dikirim sebagai perintah ke AI.
+                                if (tokenInput != null && !tokenInput.getText().toString().trim().isEmpty()) {
+                                    sendMessage();
+                                } else {
+                                    appendMessage("Pad SE AI: Atur token bridge sekali di Pengaturan koneksi, lalu ketuk bubble untuk memberi perintah suara.");
+                                }
+                            } else {
+                                appendMessage("Kamu (suara): " + transcript);
+                            }
                         });
                     } else {
                         handler.post(() -> appendMessage("Pad SE AI: Saya belum menangkap kata-katanya."));
@@ -226,7 +236,11 @@ public class FloatingService extends Service {
                         windowManager.updateViewLayout(button, p);
                         return true;
                     case MotionEvent.ACTION_UP:
-                        if (!moved) togglePanel();
+                        if (!moved) {
+                            togglePanel();
+                            // Satu ketukan pada bubble langsung memulai mode perintah suara.
+                            if (panelVisible) startListening();
+                        }
                         return true;
                 }
                 return false;
@@ -242,6 +256,7 @@ public class FloatingService extends Service {
     }
 
     private void sendMessage() {
+        if (input == null || tokenInput == null) return;
         String message = input.getText().toString().trim();
         String token = tokenInput.getText().toString().trim();
 
@@ -320,7 +335,7 @@ public class FloatingService extends Service {
             handler.post(() -> {
                 appendMessage("Pad SE AI: " + answer);
                 speak(answer);
-                sendButton.setEnabled(true);
+                if (sendButton != null) sendButton.setEnabled(true);
             });
         });
     }
