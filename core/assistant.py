@@ -324,11 +324,21 @@ def respond(message):
             )
         }]
 
-        for item in history[-12:]:
-            if item["role"] in ("user", "assistant"):
+        # Bridge dan mode terminal menyimpan pesan pengguna sebelum
+        # memanggil respond(). Jangan kirim pesan yang sama dua kali ke model.
+        recent_history = history[-12:]
+        if (
+            recent_history
+            and recent_history[-1].get("role") == "user"
+            and recent_history[-1].get("content", "").strip() == message.strip()
+        ):
+            recent_history = recent_history[:-1]
+
+        for item in recent_history:
+            if item.get("role") in ("user", "assistant"):
                 messages.append({
                     "role": item["role"],
-                    "content": item["content"]
+                    "content": item.get("content", "")
                 })
 
         messages.append({"role": "user", "content": message})
