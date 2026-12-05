@@ -166,7 +166,7 @@ export default function Home() {
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]; event.target.value = ""; if (!file) return;
     if (file.type.startsWith("image/")) { try { await prepareImage(file); } catch (error) { setNotice(error instanceof Error ? error.message : "Gambar tidak dapat dibaca."); } return; }
-    const allowed = /\\.(txt|md|csv|json|html|css|js|ts|tsx|py|log)$/i.test(file.name);
+    const allowed = /\.(txt|md|csv|json|html|css|js|ts|tsx|py|log)$/i.test(file.name);
     if (!allowed) { setNotice("Pilih gambar atau file teks TXT, MD, CSV, JSON, HTML, CSS, JS, TS, TSX, PY, atau LOG."); return; }
     if (file.size > 120 * 1024) { setNotice("Ukuran file teks maksimal 120 KB."); return; }
     try { const content = await file.text(); if (!content.trim()) { setNotice("File kosong."); return; }
@@ -186,8 +186,8 @@ export default function Home() {
     const canvas = document.createElement("canvas"); const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
     canvas.width = Math.round(video.videoWidth * scale); canvas.height = Math.round(video.videoHeight * scale);
     const context = canvas.getContext("2d"); if (!context) { setNotice("Tidak dapat memproses hasil kamera."); return; }
-    context.drawImage(video, 0, 0, canvas.width, canvas.height); const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
-    if (dataUrl.length > 5_500_000) { setNotice("Foto terlalu besar. Coba ambil ulang."); return; }
+    context.drawImage(video, 0, 0, canvas.width, canvas.height); const dataUrl = canvas.toDataURL("image/jpeg", 0.68);
+    if (dataUrl.length > 3_500_000) { setNotice("Foto masih terlalu besar untuk dikirim. Coba ambil ulang dengan objek lebih dekat atau pencahayaan lebih baik."); return; }
     setAttachment({ kind: "image", name: "Foto dari kamera", dataUrl }); setNotice("Foto berhasil diambil. Tulis pertanyaan lalu tekan Kirim."); closeCamera();
   }
   async function shareMessage(content: string) {
