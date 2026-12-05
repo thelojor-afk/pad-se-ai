@@ -209,7 +209,7 @@ export default function Home() {
   }
   function exportHistory() {
     if (!messagesRef.current.length) { setNotice("Belum ada percakapan untuk diekspor."); return; }
-    const transcript = messagesRef.current.map((m) => `${m.role === "user" ? "Kamu" : "Pad SE AI"}:\\n${m.content}`).join("\\n\\n");
+    const transcript = messagesRef.current.map((m) => `${m.role === "user" ? "Kamu" : "Pad SE AI"}:\n${m.content}`).join("\n\n");
     const blob = new Blob([transcript], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a"); link.href = url;
