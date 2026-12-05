@@ -43,7 +43,7 @@ public class MainActivity extends Activity {
 
         TextView description = new TextView(this);
         description.setText(
-            "Asisten AI Android\\n\\n" +
+            "Asisten AI Android\n\n" +
             "Aktifkan balon mengambang untuk membuka panel chat."
         );
         description.setTextSize(16);
@@ -56,7 +56,7 @@ public class MainActivity extends Activity {
         layout.addView(start);
 
         TextView note = new TextView(this);
-        note.setText("\\nBalon hanya aktif setelah kamu mengizinkannya.");
+        note.setText("\nBalon hanya aktif setelah kamu mengizinkannya.");
         note.setGravity(Gravity.CENTER);
         layout.addView(note);
 
