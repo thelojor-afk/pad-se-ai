@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
+import { ChangeEvent, FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 
 type Message = { role: "user" | "assistant"; content: string };
 type AssistantMode = "general" | "study" | "writing" | "coding" | "work";
@@ -145,7 +145,30 @@ export default function Home() {
     startListening();
   }
 
-  async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {\n    const file = event.target.files?.[0];\n    event.target.value = "";\n    if (!file) return;\n    const allowed = /\\.(txt|md|csv|json|html|css|js|ts|tsx|py|log)$/i.test(file.name);\n    if (!allowed) { setNotice("Format belum didukung. Gunakan TXT, MD, CSV, JSON, HTML, CSS, JS, TS, TSX, PY, atau LOG."); return; }\n    if (file.size > 120 * 1024) { setNotice("Ukuran file maksimal 120 KB untuk tahap ini."); return; }\n    try { const text = await file.text(); if (!text.trim()) { setNotice("File kosong atau tidak berisi teks."); return; } setAttachment({ name: file.name, text: text.slice(0, 12000) }); setNotice(text.length > 12000 ? "File dilampirkan; isi dibatasi 12.000 karakter." : "File siap dianalisis."); }\n    catch { setNotice("File tidak dapat dibaca sebagai teks."); }\n  }\n\n  async function send(text = input, fromVoice = false) {
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const allowed = /\.(txt|md|csv|json|html|css|js|ts|tsx|py|log)$/i.test(file.name);
+    if (!allowed) {
+      setNotice("Format belum didukung. Gunakan TXT, MD, CSV, JSON, HTML, CSS, JS, TS, TSX, PY, atau LOG.");
+      return;
+    }
+    if (file.size > 120 * 1024) {
+      setNotice("Ukuran file maksimal 120 KB untuk tahap ini.");
+      return;
+    }
+    try {
+      const content = await file.text();
+      if (!content.trim()) { setNotice("File kosong atau tidak berisi teks."); return; }
+      setAttachment({ name: file.name, text: content.slice(0, 12000) });
+      setNotice(content.length > 12000 ? "File dilampirkan; isi dibatasi 12.000 karakter." : "File siap dianalisis.");
+    } catch {
+      setNotice("File tidak dapat dibaca sebagai teks.");
+    }
+  }
+
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {\n    const file = event.target.files?.[0];\n    event.target.value = "";\n    if (!file) return;\n    const allowed = /\\.(txt|md|csv|json|html|css|js|ts|tsx|py|log)$/i.test(file.name);\n    if (!allowed) { setNotice("Format belum didukung. Gunakan TXT, MD, CSV, JSON, HTML, CSS, JS, TS, TSX, PY, atau LOG."); return; }\n    if (file.size > 120 * 1024) { setNotice("Ukuran file maksimal 120 KB untuk tahap ini."); return; }\n    try { const text = await file.text(); if (!text.trim()) { setNotice("File kosong atau tidak berisi teks."); return; } setAttachment({ name: file.name, text: text.slice(0, 12000) }); setNotice(text.length > 12000 ? "File dilampirkan; isi dibatasi 12.000 karakter." : "File siap dianalisis."); }\n    catch { setNotice("File tidak dapat dibaca sebagai teks."); }\n  }\n\n  async function send(text = input, fromVoice = false) {
     const prompt = text.trim();
     if (!prompt || busyRef.current) return;
     if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
@@ -229,7 +252,15 @@ export default function Home() {
     <section className="workspace">
       <header className="topbar">
         <div className="brand"><div className="brand-mark small">P</div><div><strong>Pad SE AI</strong><span>Asisten pribadi</span></div></div>
-        <div style={{display:"flex",alignItems:"center",gap:10}}>
+        <div className="topbar-actions">
+          <select className="mode-select" aria-label="Mode asisten" value={mode} onChange={e => setMode(e.target.value as AssistantMode)}>
+            <option value="general">Umum</option><option value="study">Belajar</option><option value="writing">Menulis</option><option value="coding">Coding</option><option value="work">Produktivitas</option>
+          </select>
+          <button type="button" className="tool" onClick={() => setMemoryOpen(v => !v)} aria-expanded={memoryOpen}>✧ Memori</button>
+          <button type="button" className="tool" onClick={exportHistory}>Ekspor</button>
+          <button type="button" className="tool" onClick={clearHistory}>Hapus riwayat</button>
+          <div className="status"><i /> ONLINE AI</div>
+        </div>
           <button type="button" className="tool" onClick={() => setMemoryOpen(v => !v)} aria-expanded={memoryOpen}>✧ Memori</button>
           <button type="button" className="tool" onClick={clearHistory}>Hapus riwayat</button>
           <div className="status"><i /> ONLINE AI</div>
@@ -251,6 +282,7 @@ export default function Home() {
           <button type="button" className={"live-button " + (liveMode ? "stop" : "")} onClick={liveMode ? stopLive : startLive}>{liveMode ? "Akhiri" : "Mulai Live"}</button>
         </section>
         <form className="composer" onSubmit={submit}>
+          {attachment && <div className="attachment-chip"><span>▤ {attachment.name}</span><button type="button" onClick={() => setAttachment(null)} aria-label="Lepas file">×</button></div>}
           <textarea ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={keyDown} placeholder="Atau tulis pesan di sini…" rows={1} maxLength={6000} disabled={busy}/>
           <div className="composer-tools"><div className="tools-left"><label className="tool attach-tool">＋ File<input type="file" accept=".txt,.md,.csv,.json,.html,.css,.js,.ts,.tsx,.py,.log" onChange={handleFileChange} /></label><button type="button" className={"tool " + (voiceOn ? "active" : "")} onClick={toggleVoiceOutput} title="Suara jawaban">{speaking ? "♫ Berbicara" : voiceOn ? "♫ Suara aktif" : "Suara mati"}</button>{speaking && <button type="button" className="tool active" onClick={stopSpeech}>Hentikan suara</button>}{listening && <span className="tool active">◉ Mendengarkan</span>}</div><button type="submit" className="send" disabled={!input.trim() || busy} aria-label="Kirim pesan">↑</button></div>
         </form>
