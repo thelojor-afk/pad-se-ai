@@ -4,7 +4,7 @@ from datetime import datetime
 
 def _normalize(message):
     text = message.lower().strip()
-    text = re.sub(r"[^\\w\\s]", " ", text, flags=re.UNICODE)
+    text = re.sub(r"[^\w\s]", " ", text, flags=re.UNICODE)
     return " ".join(text.split())
 
 
