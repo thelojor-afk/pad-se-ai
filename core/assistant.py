@@ -4,6 +4,7 @@ from core.memory import load_history, save_message
 from core.skill_manager import run_skill
 from core.command_router import understand_command
 from skills.target_memory import get_last_target
+from core.offline_conversation import reply_offline
 
 
 
@@ -355,9 +356,13 @@ def respond(message):
         messages.append({"role": "user", "content": message})
         return chat_completion(messages)
 
+    offline_reply = reply_offline(message)
+    if offline_reply is not None:
+        return offline_reply
+
     return (
-        "AI online belum aktif karena API key belum disetel. "
-        "Fitur lokal tetap dapat digunakan."
+        "Saya belum bisa menjawab pertanyaan itu secara offline. "
+        "Hubungkan AI online untuk percakapan dan pengetahuan yang lebih luas."
     )
 
 
